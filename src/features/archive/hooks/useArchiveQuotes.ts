@@ -22,12 +22,14 @@ export function useArchiveQuotes(
   const [toast, setToast] = useState("");
   const [revision, setRevision] = useState(0);
   const [refreshPath, setRefreshPath] = useState("");
+  const activeLoad = useRef<AbortController | null>(null);
   const pendingBookmarks = useRef(new Set<number>());
   const [bookmarkPendingIds, setBookmarkPendingIds] = useState<number[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
+      activeLoad.current = controller;
       setFailedPath("");
       void getArchiveQuotes(path, controller.signal)
         .then((quotes) => {
@@ -43,7 +45,10 @@ export function useArchiveQuotes(
             setRefreshPath("");
           }
         });
-      return () => controller.abort();
+      return () => {
+        controller.abort();
+        if (activeLoad.current === controller) activeLoad.current = null;
+      };
       // 같은 경로에서도 새로고침과 북마크 변경 후 다시 조회한다.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [path, revision])
@@ -62,6 +67,7 @@ export function useArchiveQuotes(
         method: quote.isBookmarked ? "DELETE" : "POST",
         ignoreResponseBody: true,
       });
+      activeLoad.current?.abort();
       setResult((previous) => {
         if (!previous) return previous;
         const quotes =

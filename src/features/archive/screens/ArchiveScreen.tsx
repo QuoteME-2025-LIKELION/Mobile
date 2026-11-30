@@ -1,5 +1,3 @@
-import { router } from "expo-router";
-import { useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import {
   ActivityIndicator,
@@ -34,9 +32,12 @@ const TABS: { id: ArchiveTab; label: string }[] = [
 
 export function ArchiveScreen() {
   const share = useQuoteImageShare();
-  const [targetDate, setTargetDate] = useState("");
   const {
     insets,
+    targetDate,
+    openDateNavigation,
+    closeDateNavigation,
+    confirmDateNavigation,
     selection,
     pickerOpen,
     tab,
@@ -118,7 +119,7 @@ export function ArchiveScreen() {
               <ArchiveQuoteCard
                 key={quote.id}
                 quote={quote}
-                onOpen={() => setTargetDate(quote.createdAt)}
+                onOpen={() => openDateNavigation(quote.createdAt)}
                 onBookmark={() => void toggleBookmark(quote)}
                 bookmarkPending={bookmarkPendingIds.includes(quote.id)}
                 onShare={
@@ -154,14 +155,8 @@ export function ArchiveScreen() {
       />
       <ConfirmDialog
         visible={Boolean(targetDate)}
-        onClose={() => setTargetDate("")}
-        onConfirm={() => {
-          setTargetDate("");
-          router.push({
-            pathname: "/notification-feed",
-            params: { date: targetDate },
-          });
-        }}
+        onClose={closeDateNavigation}
+        onConfirm={confirmDateNavigation}
         title="해당 날짜로 이동할까요?"
         description=""
         dismissLabel="취소"

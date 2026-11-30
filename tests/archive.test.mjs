@@ -603,7 +603,9 @@ test("archive refresh retains rows, ignores stale responses and removes a delete
   pending.shift().resolve([row]);
   stale.resolve([{ ...row, id: 99 }]);
   await settle();
+  render("bookmarks").refresh();
   const bookmarked = render("bookmarks");
+  const beforeMutation = pending.shift();
   assert.deepEqual(
     bookmarked.quotes.map(({ id }) => id),
     [42]
@@ -614,6 +616,9 @@ test("archive refresh retains rows, ignores stale responses and removes a delete
   assert.equal(mutation.options.method, "DELETE");
   mutation.resolve();
   await write;
+  assert.equal(beforeMutation.options.signal.aborted, true);
+  beforeMutation.resolve([row]);
+  await settle();
   assert.deepEqual(render("bookmarks").quotes, []);
   pending.shift().resolve([]);
   await settle();

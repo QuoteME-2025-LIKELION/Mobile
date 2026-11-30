@@ -21,6 +21,7 @@ export function useArchive() {
       date: today,
     };
   });
+  const [targetDate, setTargetDate] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tab, setTab] = useState<ArchiveTab>("all");
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -90,8 +91,22 @@ export function useArchive() {
     setTab(id);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
+  const closeDateNavigation = () => setTargetDate("");
+  const confirmDateNavigation = () => {
+    if (!targetDate) return;
+    closeDateNavigation();
+    router.push({
+      pathname: "/notification-feed",
+      params: { date: targetDate },
+    });
+  };
+
   return {
     insets,
+    targetDate,
+    openDateNavigation: setTargetDate,
+    closeDateNavigation,
+    confirmDateNavigation,
     selection,
     pickerOpen,
     tab,
