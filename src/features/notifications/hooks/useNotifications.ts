@@ -22,6 +22,8 @@ export function useNotifications() {
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const pullActive = useRef(false);
   const readIds = useRef(new Set<number>());
   const [toast, setToast] = useState("");
   const [result, setResult] = useState<{
@@ -42,6 +44,9 @@ export function useNotifications() {
     const controller = new AbortController();
     const finish = (items: NotificationItem[] | null) => {
       if (controller.signal.aborted) return;
+      if (!items && pullActive.current) setToast("알림을 불러오지 못했어요.");
+      pullActive.current = false;
+      setRefreshing(false);
       setResult((previous) => {
         if (
           !items &&
@@ -135,6 +140,13 @@ export function useNotifications() {
 
   return {
     filter,
+    refreshing,
+    refresh: () => {
+      if (pullActive.current) return;
+      pullActive.current = true;
+      setRefreshing(true);
+      setRefresh((value) => value + 1);
+    },
     notifications: current?.items ?? [],
     toast,
     loading: current === null,
@@ -142,6 +154,8 @@ export function useNotifications() {
     selectFilter: (value: NotificationCategory | null) => {
       const next = filter === value ? null : value;
       if (next === filter) return;
+      pullActive.current = false;
+      setRefreshing(false);
       setFilter(next);
       setAttempt((current) => current + 1);
     },

@@ -86,6 +86,9 @@ export function useHomeFeed(feedDate?: string) {
   return {
     status: state.status,
     ownQuoteError: state.ownQuoteError,
+    refreshing: Boolean(state.refreshing),
+    refreshError: Boolean(state.refreshError),
+    refresh: resource.refresh,
     date: state.date,
     profile: state.data?.profile ?? null,
     myQuote: state.data?.myQuote ?? null,

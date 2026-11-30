@@ -60,7 +60,7 @@ export const styles = StyleSheet.create({
     color: colors.territory,
   },
   activeFilterText: { color: colors.primary },
-  list: { flex: 1 },
+  list: { flex: 1, backgroundColor: colors.secondary },
   listContent: { paddingTop: 20, paddingHorizontal: 24, paddingBottom: 80 },
   narrowList: { paddingTop: 16, paddingHorizontal: 16 },
   emptyList: { flexGrow: 1 },

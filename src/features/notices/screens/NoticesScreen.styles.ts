@@ -2,6 +2,7 @@ import { StyleSheet } from "react-native";
 import { colors, fonts, withOpacity } from "@/styles/theme";
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.primary },
+  scrollBackdrop: { flex: 1, backgroundColor: colors.primary },
   scroll: { flexGrow: 1, backgroundColor: colors.secondary, paddingBottom: 32 },
   top: {
     paddingTop: 38,

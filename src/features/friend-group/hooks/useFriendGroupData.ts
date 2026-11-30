@@ -9,13 +9,18 @@ export function useFriendGroupData<T>(
   load: (signal: AbortSignal) => Promise<T>,
   enabled = true
 ) {
-  const [version, setVersion] = useState(0);
+  const [{ version, manual }, setReload] = useState({
+    version: 0,
+    manual: false,
+  });
   const [response, setResponse] = useState<{
     load: typeof load;
     version: number;
     result: Result<T>;
   }>();
-  const reload = useCallback(() => setVersion((value) => value + 1), []);
+  const reload = useCallback((manual = false) => {
+    setReload((current) => ({ version: current.version + 1, manual }));
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -41,7 +46,11 @@ export function useFriendGroupData<T>(
     (response.version === version || response.result.status === "ready")
       ? response.result
       : { status: "loading" };
-  return { ...result, reload };
+  return {
+    ...result,
+    reload,
+    refreshing: enabled && manual && response?.version !== version,
+  };
 }
 
 export function useFriendGroupSearch(keyword: string) {

@@ -2,7 +2,14 @@ import { Image } from "expo-image";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -70,13 +77,21 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
   );
   const sentJoinRequests = useFriendGroupData(friendGroupApi.sentJoinRequests);
   const results = useFriendGroupData(loadSearch, Boolean(query));
-  const { busy, toast, run, closeToast } = useFriendGroupActions(() => {
-    lists.reload();
-    friendRequests.reload();
-    groupInvitations.reload();
-    sentJoinRequests.reload();
-    results.reload();
-  });
+  const reload = (manual = false) => {
+    lists.reload(manual);
+    friendRequests.reload(manual);
+    groupInvitations.reload(manual);
+    sentJoinRequests.reload(manual);
+    results.reload(manual);
+  };
+  const refreshing = [
+    lists,
+    friendRequests,
+    groupInvitations,
+    sentJoinRequests,
+    results,
+  ].some((source) => source.refreshing);
+  const { busy, toast, run, closeToast } = useFriendGroupActions(reload);
 
   const currentResults =
     query && results.data?.query === query ? results.data : undefined;
@@ -135,7 +150,16 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
         />
       </View>
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              if (!refreshing && !busy) reload(true);
+            }}
+          />
+        }
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.search}>

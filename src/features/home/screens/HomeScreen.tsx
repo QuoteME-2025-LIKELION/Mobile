@@ -33,7 +33,9 @@ export function HomeScreen({
     hasUnreadNotifications,
     openNotifications,
     ownQuoteError,
-    retry,
+    refresh,
+    refreshing,
+    refreshError,
     status,
     date,
     profile,
@@ -126,12 +128,7 @@ export function HomeScreen({
       <ScrollView
         onScrollBeginDrag={closeMenus}
         refreshControl={
-          ownQuoteError ? (
-            <RefreshControl
-              refreshing={status === "loading"}
-              onRefresh={retry}
-            />
-          ) : undefined
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} />
         }
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -158,7 +155,7 @@ export function HomeScreen({
               onTagMenuChange={setTagMenuOpen}
             />
           ) : status !== "success" ? (
-            <View style={styles.statusBox}>
+            <View style={[styles.statusBox, styles.statusArea]}>
               {status !== "error" && (
                 <ActivityIndicator accessibilityLabel="홈 불러오는 중" />
               )}
@@ -284,7 +281,7 @@ export function HomeScreen({
       <ToastMessage
         message={share.toast || actionToast || moderation.toast}
         errorMessage={
-          status === "error"
+          status === "error" || refreshError
             ? "홈을 불러오지 못했어요."
             : ownQuoteError
               ? "내 명언을 불러오지 못했어요."

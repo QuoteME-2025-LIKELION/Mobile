@@ -11,6 +11,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  scroll: { flex: 1, backgroundColor: colors.secondary },
   content: { paddingHorizontal: 24, paddingBottom: 24, gap: 20 },
   search: {
     minHeight: 44,

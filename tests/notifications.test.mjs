@@ -37,7 +37,7 @@ async function environment() {
       "export const Redirect='Redirect';export const useLocalSearchParams=()=>globalThis.__notifications.params;export const router={canGoBack:()=>globalThis.__notifications.canGoBack,back:()=>globalThis.__notifications.routes.push('back'),replace:path=>globalThis.__notifications.routes.push(['replace',path]),push:path=>globalThis.__notifications.routes.push(['push',path])};"
     ),
     "react-native": url(
-      "export const View='View',Pressable='Pressable',FlatList='FlatList',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
+      "export const View='View',Pressable='Pressable',FlatList='FlatList',RefreshControl='RefreshControl',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
     ),
     "react-native-safe-area-context": url(
       "export const SafeAreaView='SafeAreaView';"
@@ -390,4 +390,30 @@ test("tag editor merges pending requests and existing tags, accepting selected r
     ["/api/quotes/requests/9/accept", "POST", undefined],
     ["/api/quotes/21/tags", "PATCH", { taggedMemberIds: [2, 4] }],
   ]);
+});
+
+test("pulling refresh preserves the notification list until the new response arrives", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  h.request = async () => [reminder];
+  render();
+  await settle();
+  let resolve;
+  h.request = () =>
+    new Promise((done) => {
+      resolve = done;
+    });
+  render().refresh();
+  let state = render();
+  assert.equal(state.refreshing, true);
+  assert.equal(state.loading, false);
+  assert.equal(state.notifications[0].id, reminder.id);
+  resolve([{ ...reminder, id: 2 }]);
+  await settle();
+  state = render();
+  assert.equal(state.refreshing, false);
+  assert.equal(state.notifications[0].id, 2);
 });

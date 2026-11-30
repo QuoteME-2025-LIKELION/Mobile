@@ -1,5 +1,11 @@
 import { Image } from "expo-image";
-import { FlatList, Pressable, View, useWindowDimensions } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AppText } from "@/components/AppText";
@@ -57,47 +63,58 @@ export function NotificationsScreen() {
           </Pressable>
         ))}
       </View>
-      {state.loading ? (
-        <View style={styles.empty}>
-          <AppText accessibilityRole="progressbar" style={styles.emptyTitle}>
-            알림을 불러오는 중이에요
-          </AppText>
-        </View>
-      ) : state.error ? (
-        <View style={styles.empty}>
-          <AppText style={styles.emptyTitle}>알림을 불러오지 못했어요</AppText>
-          <Pressable accessibilityRole="button" onPress={state.retry}>
-            <AppText style={styles.emptySub}>다시 시도</AppText>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          key={state.filter ?? "all"}
-          style={styles.list}
-          contentContainerStyle={[
-            styles.listContent,
-            width <= 360 && styles.narrowList,
-            state.notifications.length === 0 && styles.emptyList,
-          ]}
-          data={state.notifications}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item, index }) => (
-            <NotificationRow
-              item={item}
-              last={index === state.notifications.length - 1}
-              onPress={() => state.openItem(item)}
-            />
-          )}
-          ListEmptyComponent={
+      <FlatList
+        key={state.filter ?? "all"}
+        style={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={state.refreshing}
+            onRefresh={state.refresh}
+          />
+        }
+        contentContainerStyle={[
+          styles.listContent,
+          width <= 360 && styles.narrowList,
+          state.notifications.length === 0 && styles.emptyList,
+        ]}
+        data={state.notifications}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={({ item, index }) => (
+          <NotificationRow
+            item={item}
+            last={index === state.notifications.length - 1}
+            onPress={() => state.openItem(item)}
+          />
+        )}
+        ListEmptyComponent={
+          state.loading ? (
+            <View style={styles.empty}>
+              <AppText
+                accessibilityRole="progressbar"
+                style={styles.emptyTitle}
+              >
+                알림을 불러오는 중이에요
+              </AppText>
+            </View>
+          ) : state.error ? (
+            <View style={styles.empty}>
+              <AppText style={styles.emptyTitle}>
+                알림을 불러오지 못했어요
+              </AppText>
+              <Pressable accessibilityRole="button" onPress={state.retry}>
+                <AppText style={styles.emptySub}>다시 시도</AppText>
+              </Pressable>
+            </View>
+          ) : (
             <View style={styles.empty}>
               <AppText style={styles.emptyTitle}>도착한 알림이 없어요</AppText>
               <AppText style={styles.emptySub}>
                 알림이 오면 바로 알려드릴게요
               </AppText>
             </View>
-          }
-        />
-      )}
+          )
+        }
+      />
       <ToastMessage message={state.toast} onClose={state.closeToast} />
     </SafeAreaView>
   );

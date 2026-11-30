@@ -15,10 +15,11 @@ export function NoticesScreen() {
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <ScreenHeader title="공지사항" light onBack={notices.goBack} />
       <ScrollView
+        style={styles.scrollBackdrop}
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl
-            refreshing={notices.loading}
+            refreshing={notices.refreshing}
             onRefresh={notices.retry}
           />
         }
@@ -92,7 +93,9 @@ export function NoticesScreen() {
         )}
       </ScrollView>
       <ToastMessage
-        errorMessage={notices.error ? "공지사항을 불러오지 못했어요." : ""}
+        errorMessage={
+          notices.refreshError ? "공지사항을 불러오지 못했어요." : ""
+        }
       />
     </SafeAreaView>
   );

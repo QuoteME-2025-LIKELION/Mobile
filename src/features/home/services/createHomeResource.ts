@@ -53,6 +53,8 @@ export type HomeSnapshot = {
   status: "idle" | "loading" | "success" | "error";
   data: HomeData | null;
   ownQuoteError?: boolean;
+  refreshing?: boolean;
+  refreshError?: boolean;
   groupId: number | null;
   date: string;
 };
@@ -167,13 +169,22 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     snapshot = next;
     listeners.forEach((fn) => fn());
   };
-  async function load(groupId = snapshot.groupId) {
+  async function load(groupId = snapshot.groupId, refreshing = false) {
     const version = ++sequence;
     controller?.abort();
     const active = new AbortController();
     controller = active;
     const date = fixedDate ?? localDateKey();
-    emit({ ...snapshot, status: "loading", groupId, date });
+    const retainFeed =
+      refreshing && snapshot.status === "success" && snapshot.date === date;
+    emit({
+      ...snapshot,
+      status: retainFeed ? "success" : "loading",
+      groupId,
+      date,
+      refreshing,
+      refreshError: false,
+    });
     const query = `?date=${date}${groupId === null ? "" : `&groupId=${groupId}`}`;
     try {
       const [profile, groups, quotes, unread] = await Promise.all([
@@ -247,7 +258,12 @@ export function createHomeResource(request: Request, fixedDate?: string) {
       });
     } catch {
       if (version === sequence && !active.signal.aborted)
-        emit({ ...snapshot, status: "error" });
+        emit({
+          ...snapshot,
+          status: retainFeed ? "success" : "error",
+          refreshing: false,
+          refreshError: retainFeed,
+        });
     }
   }
   function reset() {
@@ -269,6 +285,9 @@ export function createHomeResource(request: Request, fixedDate?: string) {
       };
     },
     load,
+    refresh: () => {
+      if (!snapshot.refreshing) void load(snapshot.groupId, true);
+    },
     reset,
     invalidate() {
       sequence++;

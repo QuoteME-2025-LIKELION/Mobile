@@ -272,3 +272,35 @@ test("a failed dated archive preserves the feed and differs from an empty archiv
   }
   assert.ok(!valid.calls.some(([path]) => path.startsWith("/api/archives?")));
 });
+
+test("home pull refresh keeps the previously loaded feed if the request fails", async () => {
+  const { request } = fixture();
+  const pending = deferred();
+  let pull = false;
+  const resource = createHomeResource(async (path, options) => {
+    if (pull && path.startsWith("/api/quotes?")) {
+      await pending.promise;
+      throw new Error("offline");
+    }
+    return request(path, options);
+  });
+  await resource.load();
+  const previous = resource.getSnapshot().data;
+  let done;
+  const finished = new Promise((resolve) => {
+    done = resolve;
+  });
+  const unsubscribe = resource.subscribe(() => {
+    if (resource.getSnapshot().refreshError) done();
+  });
+  pull = true;
+  resource.refresh();
+  assert.equal(resource.getSnapshot().refreshing, true);
+  assert.equal(resource.getSnapshot().status, "success");
+  assert.equal(resource.getSnapshot().data, previous);
+  pending.resolve();
+  await finished;
+  unsubscribe();
+  assert.equal(resource.getSnapshot().refreshing, false);
+  assert.equal(resource.getSnapshot().data, previous);
+});

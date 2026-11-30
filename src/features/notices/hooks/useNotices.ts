@@ -15,12 +15,19 @@ const NEWS_PAGE_SIZE = 3;
 export function useNotices() {
   const [visibleCount, setVisibleCount] = useState(NEWS_PAGE_SIZE);
   const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
   const [result, setResult] = useState<Notice[] | "error">();
 
   useEffect(() => {
     const controller = new AbortController();
     const finish = (value: Notice[] | "error") => {
-      if (!controller.signal.aborted) setResult(value);
+      if (controller.signal.aborted) return;
+      setRefreshing(false);
+      setRefreshError(value === "error");
+      setResult((previous) =>
+        value === "error" && Array.isArray(previous) ? previous : value
+      );
     };
     void session
       .request<Notice[]>("/api/notices", {
@@ -42,9 +49,14 @@ export function useNotices() {
     hasMore: visibleCount < news.length,
     loading: result === undefined,
     error: result === "error",
+    refreshError,
+    refreshing,
     more: () => setVisibleCount((current) => current + NEWS_PAGE_SIZE),
     retry: () => {
-      setResult(undefined);
+      if (refreshing) return;
+      setRefreshing(true);
+      setRefreshError(false);
+      if (result === "error") setResult(undefined);
       setAttempt((value) => value + 1);
     },
     goBack: () =>
