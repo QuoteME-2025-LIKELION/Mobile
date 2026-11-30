@@ -103,14 +103,6 @@ export function useHomeFeed(feedDate?: string) {
     closeTagRequest: () => {
       if (!tagSaving.current) setTagTarget(null);
     },
-    openFriendAdd: () => {
-      closeMenus();
-      router.push("/friend-group/add");
-    },
-    openGroupCreate: () => {
-      closeMenus();
-      router.push("/friend-group/create");
-    },
     editTags: () => {
       const quote = state.data?.myQuote;
       if (!quote) return;
@@ -135,6 +127,10 @@ export function useHomeFeed(feedDate?: string) {
     openNotifications: () => {
       closeMenus();
       router.push("/notification");
+    },
+    openCreateGroup: () => {
+      closeMenus();
+      router.push("/friend-group/create");
     },
     openDrawer: () => {
       closeMenus();

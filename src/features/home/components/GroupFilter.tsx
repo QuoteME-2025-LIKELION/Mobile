@@ -7,9 +7,9 @@ type Props = {
   groups: FeedGroup[];
   selectedId: number | null;
   open: boolean;
+  onCreate: () => void;
   onToggle: () => void;
   onSelect: (id: number | null) => void;
-  onCreate?: () => void;
 };
 
 export function GroupFilter({
@@ -17,8 +17,8 @@ export function GroupFilter({
   selectedId,
   open,
   onToggle,
-  onSelect,
   onCreate,
+  onSelect,
 }: Props) {
   return (
     <View style={styles.container}>
@@ -65,9 +65,7 @@ export function GroupFilter({
             ))}
             {groups.length === 0 && (
               <Pressable
-                disabled={!onCreate}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !onCreate }}
                 onPress={onCreate}
                 style={[styles.option, styles.last]}
               >
