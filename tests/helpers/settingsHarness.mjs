@@ -22,7 +22,7 @@ const imports = {
   ),
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   "react-native": url(
-    "export const View='View',Pressable='Pressable',ScrollView='ScrollView',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}};"
+    "export const View='View',Pressable='Pressable',ScrollView='ScrollView',RefreshControl='RefreshControl',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}};"
   ),
   "expo-router": url(
     "export const Redirect='Redirect';export const router={canGoBack:()=>globalThis.__settings.canGoBack,back:()=>globalThis.__settings.routes.push('back'),replace:p=>globalThis.__settings.routes.push(['replace',p]),push:p=>globalThis.__settings.routes.push(['push',p])};"

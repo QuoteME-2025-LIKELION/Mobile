@@ -7,6 +7,7 @@ import { loadQuoteTags, saveQuoteTags } from "../services/quoteTagsApi";
 type QuoteTags = Awaited<ReturnType<typeof loadQuoteTags>>;
 
 export function useQuoteTags(date: string, quoteId: number, fromFeed: boolean) {
+  const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<QuoteTags | "error">();
   const [selectedDraft, setSelectedDraft] = useState<number[]>();
   const [saving, setSaving] = useState(false);
@@ -27,7 +28,7 @@ export function useQuoteTags(date: string, quoteId: number, fromFeed: boolean) {
       }
     );
     return () => controller.abort();
-  }, [date, quoteId]);
+  }, [date, quoteId, attempt]);
 
   const details = data && data !== "error" ? data : null;
   const selected = selectedDraft ?? details?.selectedIds ?? [];
@@ -81,6 +82,11 @@ export function useQuoteTags(date: string, quoteId: number, fromFeed: boolean) {
   return {
     data,
     details,
+    retry: () => {
+      if (submitting.current) return;
+      setData(undefined);
+      setAttempt((value) => value + 1);
+    },
     selected,
     saving,
     submit,

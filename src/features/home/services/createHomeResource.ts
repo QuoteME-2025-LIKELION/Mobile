@@ -52,6 +52,7 @@ type ArchiveQuote = {
 export type HomeSnapshot = {
   status: "idle" | "loading" | "success" | "error";
   data: HomeData | null;
+  ownQuoteError?: boolean;
   groupId: number | null;
   date: string;
 };
@@ -175,18 +176,13 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     emit({ ...snapshot, status: "loading", groupId, date });
     const query = `?date=${date}${groupId === null ? "" : `&groupId=${groupId}`}`;
     try {
-      const [profile, groups, quotes, unread, archives] = await Promise.all([
+      const [profile, groups, quotes, unread] = await Promise.all([
         request<MyProfile>("/api/profile", { signal: active.signal }),
         request<FeedGroup[]>("/api/groups/me", { signal: active.signal }),
         request<QuoteList>(`/api/quotes${query}`, { signal: active.signal }),
         request<{ count: number }>("/api/notifications/unread-count", {
           signal: active.signal,
         }).catch(() => null),
-        fixedDate
-          ? request<ArchiveQuote[]>(`/api/archives?date=${date}`, {
-              signal: active.signal,
-            }).catch(() => [])
-          : [],
       ]);
       if (version !== sequence) return;
       const currentProfile = parseProfile(profile);
@@ -198,11 +194,17 @@ export function createHomeResource(request: Request, fixedDate?: string) {
       )
         throw new Error("Invalid groups");
       const feed = mapQuoteList(quotes, currentProfile.id);
+      const archives =
+        fixedDate && !feed.myQuote?.content
+          ? await request<ArchiveQuote[]>(`/api/archives?date=${date}`, {
+              signal: active.signal,
+            }).catch(() => null)
+          : [];
+      if (version !== sequence) return;
+      // 날짜별 아카이브는 인증한 회원의 명언만 반환한다.
       const archiveQuote = Array.isArray(archives)
         ? archives.find(
-            (quote) =>
-              quote.authorName === currentProfile.nickname ||
-              quote.authorNickname === currentProfile.nickname
+            (quote) => typeof quote.content === "string" && quote.content.trim()
           )
         : undefined;
       const myQuote =
@@ -236,7 +238,13 @@ export function createHomeResource(request: Request, fixedDate?: string) {
         unreadCount:
           unread && Number.isFinite(unread.count) ? unread.count : null,
       };
-      emit({ status: "success", data, groupId, date });
+      emit({
+        status: "success",
+        data,
+        groupId,
+        date,
+        ...(!Array.isArray(archives) && { ownQuoteError: true }),
+      });
     } catch {
       if (version === sequence && !active.signal.aborted)
         emit({ ...snapshot, status: "error" });

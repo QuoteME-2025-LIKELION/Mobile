@@ -49,7 +49,7 @@ const replacements = {
     `export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
   ),
   "react-native": url(
-    "export const ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
+    "export const ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',RefreshControl='RefreshControl',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
   ),
   "expo-image": url("export const Image='Image';"),
   "expo-router": url(
@@ -62,7 +62,7 @@ const replacements = {
     "export const QuoteShareImage='QuoteShareImage';"
   ),
   "@/features/quote-share/useQuoteImageShare": url(
-    "export const useQuoteImageShare=()=>({quote:null,toast:'',open:quote=>globalThis.__home.shared=quote});"
+    "export const useQuoteImageShare=()=>({available:true,quote:null,toast:'',open:quote=>globalThis.__home.shared=quote});"
   ),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/QuoteText": url("export const QuoteText='QuoteText';"),
@@ -167,6 +167,16 @@ test("home split preserves the established quote layout and emoji", () => {
   ]);
   const input = "가".repeat(6) + "😀" + "나".repeat(6);
   assert.equal(splitHomeQuote(input).join(""), input);
+});
+test("home card reflows stored line breaks before splitting the display text", () => {
+  assert.deepEqual(splitHomeQuote("가\n나\n다\n라\n마"), [
+    "가 나 다 라 마",
+    "",
+  ]);
+  assert.deepEqual(
+    splitHomeQuote("  오늘의 작은\r\n\r\n시작이 내일을 만든다  "),
+    ["오늘의 작은", "시작이 내일을 만든다"]
+  );
 });
 test("cards use real avatar and missing introduction stays absent; posted and unwritten IDs are distinct", () => {
   const posted = FeedCard({ item: items[0] });

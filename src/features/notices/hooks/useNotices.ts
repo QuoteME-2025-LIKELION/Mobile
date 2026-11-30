@@ -14,6 +14,7 @@ const NEWS_PAGE_SIZE = 3;
 
 export function useNotices() {
   const [visibleCount, setVisibleCount] = useState(NEWS_PAGE_SIZE);
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Notice[] | "error">();
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export function useNotices() {
         () => finish("error")
       );
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   const items = Array.isArray(result) ? result : [];
   const important = items.filter((item) => item.important);
@@ -42,6 +43,11 @@ export function useNotices() {
     loading: result === undefined,
     error: result === "error",
     more: () => setVisibleCount((current) => current + NEWS_PAGE_SIZE),
-    goBack: () => router.replace("/home"),
+    retry: () => {
+      setResult(undefined);
+      setAttempt((value) => value + 1);
+    },
+    goBack: () =>
+      router.canGoBack() ? router.back() : router.replace("/home"),
   };
 }

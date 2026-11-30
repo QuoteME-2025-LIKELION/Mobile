@@ -196,6 +196,9 @@ test("unread taps are deduplicated and navigation waits for successful read", as
   assert.equal(writes[1].path, "/api/notifications/1/read");
   writes[1].resolve();
   await success;
+  const refreshed = render();
+  assert.equal(refreshed.loading, false);
+  assert.equal(refreshed.notifications[0].isRead, true);
   assert.deepEqual(h.routes, [["push", "/write"]]);
   h.canGoBack = false;
   render().close();

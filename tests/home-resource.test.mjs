@@ -33,7 +33,10 @@ function fixture(overrides = {}) {
   const request = async (path, options) => {
     calls.push([path, options]);
     if (path === "/api/profile") return profile;
-    if (path.startsWith("/api/archives?")) return overrides.archives ?? [];
+    if (path.startsWith("/api/archives?")) {
+      if (overrides.archives instanceof Error) throw overrides.archives;
+      return overrides.archives ?? [];
+    }
     if (path === "/api/groups/me") return [{ id: 7, name: "실제그룹" }];
     if (path === "/api/notifications/unread-count") return { count: 2 };
     return typeof overrides.quotes === "function"
@@ -230,14 +233,13 @@ test("notification feed keeps its date across group selection without changing h
   assert.equal(datedFeed.getSnapshot().date, date);
 });
 
-test("dated home fills its top card from the matching archived quote", async () => {
+test("dated home fills its top card from the authenticated member archive", async () => {
   const { request, calls } = fixture({
     archives: [
-      { id: 22, content: "다른 명언", authorName: "친구" },
       {
         id: 24,
         content: "내 명언",
-        authorName: profile.nickname,
+        authorName: "저장 당시 닉네임",
         taggedMemberNames: ["친구"],
       },
     ],
@@ -247,4 +249,26 @@ test("dated home fills its top card from the matching archived quote", async () 
   assert.ok(calls.some(([path]) => path === "/api/archives?date=2025-11-28"));
   assert.equal(datedHome.getSnapshot().data.myQuote.content, "내 명언");
   assert.deepEqual(datedHome.getSnapshot().data.myQuote.tags, ["친구"]);
+});
+
+test("a failed dated archive preserves the feed and differs from an empty archive", async () => {
+  const failed = fixture({ archives: new Error("offline") });
+  const empty = fixture();
+  const valid = fixture({
+    archives: new Error("offline"),
+    quotes: {
+      ...quotes,
+      myQuotes: [
+        { id: 7, content: "내 명언", authorNickname: profile.nickname },
+      ],
+    },
+  });
+  for (const { request } of [failed, empty, valid]) {
+    const resource = createHomeResource(request, "2025-11-28");
+    await resource.load();
+    const state = resource.getSnapshot();
+    assert.equal(state.status, "success");
+    assert.equal(Boolean(state.ownQuoteError), request === failed.request);
+  }
+  assert.ok(!valid.calls.some(([path]) => path.startsWith("/api/archives?")));
 });

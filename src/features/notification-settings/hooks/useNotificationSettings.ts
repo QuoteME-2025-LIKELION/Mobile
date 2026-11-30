@@ -24,6 +24,20 @@ function parseReminderTime(value: string | null): ReminderTime {
   };
 }
 
+function getMasterState(settings: Settings, previous: boolean) {
+  const values = [
+    settings.groupEnabled,
+    settings.friendEnabled,
+    settings.tagEnabled,
+    settings.pokeEnabled,
+    settings.likeEnabled,
+    settings.quoteReminderEnabled,
+  ];
+  if (values.every((value) => value === true)) return true;
+  if (values.every((value) => value === false)) return false;
+  return previous;
+}
+
 export function useNotificationSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState(false);
@@ -40,7 +54,9 @@ export function useNotificationSettings() {
     request.current = controller;
     void session.request<Settings>(path, { signal: controller.signal }).then(
       (data) => {
-        if (!controller.signal.aborted) setSettings(data);
+        if (controller.signal.aborted) return;
+        setSettings(data);
+        setAllEnabled((previous) => getMasterState(data, previous));
       },
       () => {
         if (!controller.signal.aborted) setError(true);
@@ -71,6 +87,7 @@ export function useNotificationSettings() {
       });
       if (signal.aborted) return false;
       setSettings(saved);
+      setAllEnabled((previous) => getMasterState(saved, previous));
       setToast(message);
       return true;
     } catch {

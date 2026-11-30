@@ -102,3 +102,22 @@ test("notice routes stay gated outside development", async () => {
     assert.equal(Route().type, screen);
   }
 });
+
+test("notice refresh recovers from a failed request and back uses the existing stack", async () => {
+  const { h, render } = harness(useNotices);
+  h.request = async () => {
+    throw new Error("offline");
+  };
+  render();
+  await settle();
+  assert.equal(render().error, true);
+  h.request = async () => noticesData;
+  render().retry();
+  assert.equal(render().loading, true);
+  await settle();
+  assert.equal(render().news.length, 3);
+  render().goBack();
+  h.canGoBack = false;
+  render().goBack();
+  assert.deepEqual(h.routes, ["back", ["replace", "/home"]]);
+});

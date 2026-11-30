@@ -1018,3 +1018,39 @@ test("tag request tab separates requesters while selections remain visible acros
     );
   }
 });
+
+test("async confirmation stays visible and blocks dismissal while a request is pending", () => {
+  globalThis.__dialogAnimations = [];
+  let confirmed = 0;
+  let closed = 0;
+  const props = {
+    visible: true,
+    keepOpenOnConfirm: true,
+    confirmLabel: "요청하기",
+    onConfirm: () => confirmed++,
+    onClose: () => closed++,
+  };
+  const first = harness(ConfirmDialog, props).render();
+  const confirmButton = (tree, label) =>
+    find(
+      tree,
+      (node) =>
+        node.type === "Pressable" &&
+        nodes(node).some((child) => child.props?.children === label)
+    );
+
+  confirmButton(first, "요청하기").props.onPress();
+  assert.equal(confirmed, 1);
+  assert.equal(globalThis.__dialogAnimations.length, 0);
+
+  const pending = harness(ConfirmDialog, {
+    ...props,
+    busy: true,
+    confirmLabel: "요청 중…",
+  }).render();
+  assert.equal(pending.props.visible, true);
+  assert.equal(confirmButton(pending, "요청 중…").props.disabled, true);
+  pending.props.onRequestClose();
+  assert.equal(closed, 0);
+  assert.equal(globalThis.__dialogAnimations.length, 0);
+});

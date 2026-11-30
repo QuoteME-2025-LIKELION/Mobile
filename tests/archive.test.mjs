@@ -49,7 +49,7 @@ const base = {
     "export const QuoteShareImage='QuoteShareImage';"
   ),
   "@/features/quote-share/useQuoteImageShare": url(
-    "export const useQuoteImageShare=()=>({quote:null,toast:'',open:quote=>globalThis.__archive.shared=quote});"
+    "export const useQuoteImageShare=()=>({available:true,quote:null,toast:'',open:quote=>globalThis.__archive.shared=quote});"
   ),
   "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
   "@/components/AppText": url("export const AppText='AppText';"),

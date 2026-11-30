@@ -1,9 +1,16 @@
 import { Image } from "expo-image";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TodayQuote } from "@/features/home/components/TodayQuote";
-import { styles as homeStyles } from "@/features/home/screens/HomeScreen.styles";
+import { AppText } from "@/components/AppText";
+import { styles } from "./QuoteTagsScreen.styles";
 import { FriendTagSelector } from "@/features/write/components/FriendTagSelector";
 import { WriteAction } from "@/features/write/components/WriteAction";
 import { ToastMessage } from "@/components/ToastMessage";
@@ -25,18 +32,18 @@ export function QuoteTagsScreen({
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
 
   return (
-    <SafeAreaView style={homeStyles.screen}>
-      <View style={homeStyles.header}>
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="이전 화면으로 돌아가기"
           disabled={form.saving}
           onPress={form.close}
-          style={homeStyles.headerButton}
+          style={styles.headerButton}
         >
           <Image
             source={require("@/assets/images/home/return-home.svg")}
-            style={homeStyles.headerIcon}
+            style={styles.headerIcon}
             accessible={false}
           />
         </Pressable>
@@ -45,26 +52,39 @@ export function QuoteTagsScreen({
           accessibilityLabel="닫기"
           disabled={form.saving}
           onPress={form.close}
-          style={homeStyles.headerButton}
+          style={styles.headerButton}
         >
           <Image
             source={require("@/assets/images/write/close.svg")}
-            style={homeStyles.headerIcon}
+            style={styles.headerIcon}
             accessible={false}
           />
         </Pressable>
       </View>
-      <ScrollView style={homeStyles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          form.data === "error" ? (
+            <RefreshControl refreshing={false} onRefresh={form.retry} />
+          ) : undefined
+        }
+      >
         {form.data === undefined ? (
-          <View style={homeStyles.statusBox}>
+          <View style={styles.statusBox}>
             <ActivityIndicator accessibilityLabel="명언 불러오는 중" />
+          </View>
+        ) : form.data === "error" ? null : !form.details ? (
+          <View style={styles.statusBox}>
+            <AppText>해당 명언을 찾을 수 없어요.</AppText>
           </View>
         ) : (
           <TodayQuote
-            quote={form.details?.card ?? null}
+            quote={form.details.card}
             date={date}
             onShare={
-              form.details
+              share.available
                 ? () => {
                     const card = form.details?.card;
                     if (card)
@@ -83,7 +103,7 @@ export function QuoteTagsScreen({
           />
         )}
         {form.details && (
-          <View style={homeStyles.feed}>
+          <View style={styles.feed}>
             <FriendTagSelector
               selected={form.selected}
               onToggle={form.toggle}

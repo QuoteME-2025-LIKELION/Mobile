@@ -143,3 +143,20 @@ test("notification settings route stays gated outside development", async () => 
   globalThis.__DEV__ = true;
   assert.equal(Route().type, "NotificationSettingsScreen");
 });
+
+test("the master reflects uniformly disabled server settings despite marketing being on", async () => {
+  const { h, render } = harness(useNotificationSettings);
+  h.request = async () => ({
+    ...serverSettings,
+    groupEnabled: false,
+    friendEnabled: false,
+    tagEnabled: false,
+    pokeEnabled: false,
+    likeEnabled: false,
+    quoteReminderEnabled: false,
+  });
+  render();
+  await settle();
+  assert.equal(render().allEnabled, false);
+  assert.equal(render().settings.marketingEnabled, true);
+});

@@ -1,5 +1,5 @@
 import { ToastMessage } from "@/components/ToastMessage";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -14,7 +14,15 @@ export function NoticesScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <ScreenHeader title="공지사항" light onBack={notices.goBack} />
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={notices.loading}
+            onRefresh={notices.retry}
+          />
+        }
+      >
         {notices.loading ? (
           <AppText accessibilityRole="progressbar" style={styles.loading}>
             공지사항을 불러오는 중입니다.

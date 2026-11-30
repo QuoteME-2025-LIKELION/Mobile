@@ -95,14 +95,18 @@ export function ArchiveScreen() {
               <ArchiveQuoteCard
                 key={quote.id}
                 quote={quote}
-                onShare={() =>
-                  share.open({
-                    date: quote.createdAt ?? archiveDateKey(selection.date),
-                    content: quote.content,
-                    authorName: quote.nickname,
-                    authorBirthYear: quote.birthYear,
-                    taggedNames: quote.tags,
-                  })
+                onShare={
+                  share.available
+                    ? () =>
+                        share.open({
+                          date:
+                            quote.createdAt ?? archiveDateKey(selection.date),
+                          content: quote.content,
+                          authorName: quote.nickname,
+                          authorBirthYear: quote.birthYear,
+                          taggedNames: quote.tags,
+                        })
+                    : undefined
                 }
                 showOriginalContent={tab === "mine"}
               />

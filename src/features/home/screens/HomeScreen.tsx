@@ -1,5 +1,11 @@
 import { Image, type ImageSource } from "expo-image";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
 import { FeedCard } from "../components/FeedCard";
@@ -26,6 +32,8 @@ export function HomeScreen({
   const {
     hasUnreadNotifications,
     openNotifications,
+    ownQuoteError,
+    retry,
     status,
     date,
     profile,
@@ -117,6 +125,14 @@ export function HomeScreen({
       )}
       <ScrollView
         onScrollBeginDrag={closeMenus}
+        refreshControl={
+          ownQuoteError ? (
+            <RefreshControl
+              refreshing={status === "loading"}
+              onRefresh={retry}
+            />
+          ) : undefined
+        }
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
       >
@@ -124,10 +140,14 @@ export function HomeScreen({
           style={{ zIndex: tagMenuOpen ? 4 : 0 }}
           onTouchStart={closeFilter}
         >
-          {status === "success" ? (
+          {status === "success" && !ownQuoteError ? (
             <TodayQuote
               quote={myQuote}
-              onShare={myQuote ? () => shareQuote(myQuote) : undefined}
+              onShare={
+                share.available && myQuote
+                  ? () => shareQuote(myQuote)
+                  : undefined
+              }
               onEditTags={myQuote ? editTags : undefined}
               onBookmark={myQuote ? () => toggleBookmark(myQuote) : undefined}
               bookmarkPending={
@@ -137,13 +157,13 @@ export function HomeScreen({
               tagMenuOpen={tagMenuOpen}
               onTagMenuChange={setTagMenuOpen}
             />
-          ) : (
+          ) : status !== "success" ? (
             <View style={styles.statusBox}>
               {status !== "error" && (
                 <ActivityIndicator accessibilityLabel="홈 불러오는 중" />
               )}
             </View>
-          )}
+          ) : null}
         </View>
         <View style={styles.feed} onTouchStart={closeTags}>
           {filterOpen && (
@@ -181,7 +201,9 @@ export function HomeScreen({
                 key={`${item.content === null ? "member" : "quote"}-${item.id}`}
                 item={item}
                 onShare={
-                  item.content === null ? undefined : () => shareQuote(item)
+                  !share.available || item.content === null
+                    ? undefined
+                    : () => shareQuote(item)
                 }
                 onBookmark={
                   item.content === null ? undefined : () => toggleBookmark(item)
@@ -241,12 +263,13 @@ export function HomeScreen({
       {tagTarget && (
         <ConfirmDialog
           visible
-          title={`${tagTarget.nickname}님의 명언에 태그를 요청할까요?`}
+          title={`${tagTarget.nickname}님의 명언에\n태그를 요청할까요?`}
           description=""
           dismissLabel="취소"
-          confirmLabel="요청하기"
+          confirmLabel={tagPending ? "요청 중…" : "요청하기"}
           confirmTone="primary"
-          confirmDisabled={tagPending}
+          busy={tagPending}
+          keepOpenOnConfirm
           onClose={closeTagRequest}
           onConfirm={requestTag}
         />
@@ -260,7 +283,13 @@ export function HomeScreen({
       )}
       <ToastMessage
         message={share.toast || actionToast || moderation.toast}
-        errorMessage={status === "error" ? "홈을 불러오지 못했어요." : ""}
+        errorMessage={
+          status === "error"
+            ? "홈을 불러오지 못했어요."
+            : ownQuoteError
+              ? "내 명언을 불러오지 못했어요."
+              : ""
+        }
         onClose={
           share.toast
             ? share.closeToast

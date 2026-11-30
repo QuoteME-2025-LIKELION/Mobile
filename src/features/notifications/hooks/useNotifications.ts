@@ -21,6 +21,8 @@ function openQuoteTags(date: string, quoteId: number) {
 export function useNotifications() {
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const readIds = useRef(new Set<number>());
   const [toast, setToast] = useState("");
   const [result, setResult] = useState<{
     filter: NotificationCategory | null;
@@ -39,14 +41,31 @@ export function useNotifications() {
   useEffect(() => {
     const controller = new AbortController();
     const finish = (items: NotificationItem[] | null) => {
-      if (!controller.signal.aborted) setResult({ filter, attempt, items });
+      if (controller.signal.aborted) return;
+      setResult((previous) => {
+        if (
+          !items &&
+          previous?.filter === filter &&
+          previous.attempt === attempt &&
+          previous.items
+        )
+          return previous;
+        return {
+          filter,
+          attempt,
+          items:
+            items?.map((item) =>
+              readIds.current.has(item.id) ? { ...item, isRead: true } : item
+            ) ?? null,
+        };
+      });
     };
     void loadNotifications(session.request, filter, controller.signal).then(
       finish,
       () => finish(null)
     );
     return () => controller.abort();
-  }, [filter, attempt]);
+  }, [filter, attempt, refresh]);
 
   const current =
     result?.filter === filter && result.attempt === attempt ? result : null;
@@ -63,7 +82,18 @@ export function useNotifications() {
             signal,
           });
           if (signal.aborted) return;
-          setAttempt((value) => value + 1);
+          readIds.current.add(item.id);
+          setResult((previous) =>
+            previous?.items
+              ? {
+                  ...previous,
+                  items: previous.items.map((entry) =>
+                    entry.id === item.id ? { ...entry, isRead: true } : entry
+                  ),
+                }
+              : previous
+          );
+          setRefresh((value) => value + 1);
         } catch {
           if (!signal.aborted) setToast("알림을 읽음 처리하지 못했어요.");
           return;
