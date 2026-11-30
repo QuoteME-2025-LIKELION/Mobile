@@ -1,29 +1,66 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
-import {
-  markFixtureNotificationRead,
-  useNotificationItems,
-} from "../stores/notificationStore";
+import { session } from "@/features/auth/services/session";
 import type {
   NotificationCategory,
   NotificationItem,
 } from "../constants/notificationTypes";
+import { loadNotifications } from "../services/notificationApi";
+
 export function useNotifications({
   hasWrittenToday = false,
 }: { hasWrittenToday?: boolean } = {}) {
-  const items = useNotificationItems();
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
-  const [scenario, setScenario] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState("");
-  const [invitation, setInvitation] = useState<
-    NotificationItem["invitation"] | null
-  >(null);
-  const notifications = (scenario === 1 ? [] : items)
-    .filter((item) => filter === null || item.category === filter)
-    .sort((a, b) => b.createdAt - a.createdAt);
-  const openItem = (item: NotificationItem) => {
-    if (!__DEV__) return;
-    markFixtureNotificationRead(item.id);
+  const [result, setResult] = useState<{
+    filter: NotificationCategory | null;
+    attempt: number;
+    items: NotificationItem[] | null;
+  } | null>(null);
+  const pendingReads = useRef(new Set<number>());
+  const lifetime = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const finish = (items: NotificationItem[] | null) => {
+      if (!controller.signal.aborted) setResult({ filter, attempt, items });
+    };
+    void loadNotifications(session.request, filter, controller.signal).then(
+      finish,
+      () => finish(null)
+    );
+    return () => controller.abort();
+  }, [filter, attempt]);
+
+  const current =
+    result?.filter === filter && result.attempt === attempt ? result : null;
+
+  async function openItem(item: NotificationItem) {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pendingReads.current.has(item.id)) return;
+    if (!item.isRead) {
+      pendingReads.current.add(item.id);
+      try {
+        await session.request(`/api/notifications/${item.id}/read`, {
+          method: "PATCH",
+          signal,
+        });
+        if (signal.aborted) return;
+        setAttempt((value) => value + 1);
+      } catch {
+        if (!signal.aborted) setToast("알림을 읽음 처리하지 못했어요.");
+        return;
+      } finally {
+        pendingReads.current.delete(item.id);
+      }
+    }
     if (item.kind === "writing") {
       if (hasWrittenToday) {
         setToast("작성한 명언의 태그 수정은 준비 중이에요.");
@@ -32,40 +69,32 @@ export function useNotifications({
       router.push("/write");
       return;
     }
-    if (item.kind === "group-invite" && item.invitation) {
-      if (item.invitation.memberCount >= 5) setToast("최대 인원 5명이 찼어요.");
-      else setInvitation(item.invitation);
-      return;
-    }
     if (item.category === "GROUP" || item.category === "FRIEND") {
       router.push("/friend-group/add");
       return;
     }
-    setToast(
-      item.kind === "tag-request"
-        ? "태그 요청 확인은 준비 중이에요."
-        : "해당 날짜의 명언 보기는 준비 중이에요."
-    );
-  };
+    if (item.kind === "tag-request") {
+      setToast("태그 요청 확인은 준비 중이에요.");
+    } else if (item.category === "TAG") {
+      setToast("해당 날짜의 명언 보기는 준비 중이에요.");
+    }
+  }
+
   return {
     filter,
-    notifications,
-    invitation,
+    notifications: current?.items ?? [],
     toast,
-    loading: scenario === 2,
-    error: scenario === 3,
-    selectFilter: (value: NotificationCategory | null) =>
-      setFilter((current) => (current === value ? null : value)),
+    loading: current === null,
+    error: current !== null && current.items === null,
+    selectFilter: (value: NotificationCategory | null) => {
+      const next = filter === value ? null : value;
+      if (next === filter) return;
+      setFilter(next);
+      setAttempt((current) => current + 1);
+    },
     openItem,
-    closeInvitation: () => setInvitation(null),
     closeToast: () => setToast(""),
     close: () => (router.canGoBack() ? router.back() : router.replace("/home")),
-    nextScenario: () => {
-      if (__DEV__) {
-        setScenario((current) => (current + 1) % 4);
-        setFilter(null);
-      }
-    },
-    retry: () => setScenario(0),
+    retry: () => setAttempt((value) => value + 1),
   };
 }

@@ -3,7 +3,6 @@ import { FlatList, Pressable, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AppText } from "@/components/AppText";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ToastMessage } from "@/components/ToastMessage";
 import { NOTIFICATION_FILTERS } from "../constants/notificationTypes";
 import { NotificationRow } from "../components/NotificationRow";
@@ -31,11 +30,7 @@ export function NotificationsScreen({
             accessible={false}
           />
         </Pressable>
-        <AppText
-          accessibilityRole="header"
-          onLongPress={__DEV__ ? state.nextScenario : undefined}
-          style={styles.title}
-        >
+        <AppText accessibilityRole="header" style={styles.title}>
           알림
         </AppText>
         <View style={styles.spacer} />
@@ -70,7 +65,14 @@ export function NotificationsScreen({
             알림을 불러오는 중이에요
           </AppText>
         </View>
-      ) : state.error ? null : (
+      ) : state.error ? (
+        <View style={styles.empty}>
+          <AppText style={styles.emptyTitle}>알림을 불러오지 못했어요</AppText>
+          <Pressable accessibilityRole="button" onPress={state.retry}>
+            <AppText style={styles.emptySub}>다시 시도</AppText>
+          </Pressable>
+        </View>
+      ) : (
         <FlatList
           key={state.filter ?? "all"}
           style={styles.list}
@@ -98,21 +100,7 @@ export function NotificationsScreen({
           }
         />
       )}
-      <ConfirmDialog
-        visible={state.invitation !== null}
-        title={`${state.invitation?.groupName ?? ""} 그룹 초대를 수락할까요?`}
-        description={`그룹장 ${state.invitation?.leaderName ?? ""}\n멤버 ${state.invitation?.memberCount ?? 0}명`}
-        dismissLabel="취소"
-        confirmLabel="수락"
-        confirmDisabled
-        onClose={state.closeInvitation}
-        onConfirm={state.closeInvitation}
-      />
-      <ToastMessage
-        message={state.toast}
-        onClose={state.closeToast}
-        errorMessage={state.error ? "알림을 불러오지 못했어요." : ""}
-      />
+      <ToastMessage message={state.toast} onClose={state.closeToast} />
     </SafeAreaView>
   );
 }

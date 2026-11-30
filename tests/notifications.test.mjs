@@ -22,7 +22,7 @@ let serial = 0;
 async function environment() {
   const imports = {
     react: url(
-      `export const useState=initial=>{const h=globalThis.__notifications;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],value=>h.values[i]=typeof value==='function'?value(h.values[i]):value];};export const useSyncExternalStore=(subscribe,get)=>get();`
+      `export const useState=initial=>{const h=globalThis.__notifications;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],value=>h.values[i]=typeof value==='function'?value(h.values[i]):value];};export const useRef=initial=>useState(()=>({current:initial}))[0];export const useEffect=(effect,deps)=>{const h=globalThis.__notifications;const i=h.next++;const prev=h.effects[i];if(!prev||deps.some((d,j)=>d!==prev.deps[j])){prev?.cleanup();h.effects[i]={deps,cleanup:effect()};}};`
     ),
     "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
     "@/styles/theme": theme,
@@ -70,17 +70,24 @@ async function environment() {
       module: await import(url(code + `\n// environment ${serial}`)),
     };
   }
-  const store = await load(
-    "features/notifications/stores/notificationStore.ts"
-  );
-  imports["@/features/notifications/stores/notificationStore"] = url(
-    store.code + `\n// environment ${serial}`
+  const api = await load("features/notifications/services/notificationApi.ts");
+  imports["@/features/notifications/services/notificationApi"] = url(api.code);
+  imports["@/features/auth/services/session"] = url(
+    "export const session={request:(path, options)=>globalThis.__notifications.request(path, options)};"
   );
   globalThis.__DEV__ = true;
-  return { load, store: store.module };
+  return { load };
 }
 function harness(component, props) {
-  const h = { values: [], next: 0, routes: [], params: {}, canGoBack: true };
+  const h = {
+    values: [],
+    effects: [],
+    next: 0,
+    routes: [],
+    params: {},
+    canGoBack: true,
+    request: async () => [],
+  };
   return {
     h,
     render() {
@@ -104,130 +111,88 @@ const text = (tree) =>
         ? tree.map(text).join("")
         : text(tree.props?.children);
 
-test("filters group, friend, tag and toggles a selected category back to all without changing fixture order", async () => {
-  const { load, store } = await environment();
-  const { useNotifications } = (
-    await load("features/notifications/hooks/useNotifications.ts")
-  ).module;
-  const { render } = harness(useNotifications);
-  let state = render();
-  const original = store.getNotificationSnapshot().map((item) => item.id);
-  assert.equal(state.notifications.length, 14);
-  assert.ok(
-    state.notifications.every(
-      (item, index, array) =>
-        index === 0 || array[index - 1].createdAt >= item.createdAt
-    )
-  );
-  for (const category of ["GROUP", "FRIEND", "TAG"]) {
-    state.selectFilter(category);
-    state = render();
-    assert.ok(state.notifications.length > 0);
-    assert.ok(state.notifications.every((item) => item.category === category));
-    state.selectFilter(category);
-    state = render();
-    assert.equal(state.filter, null);
-    assert.equal(state.notifications.length, 14);
-  }
-  assert.deepEqual(
-    store.getNotificationSnapshot().map((item) => item.id),
-    original
-  );
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const reminder = {
+  id: 1,
+  type: "QUOTE_REMINDER",
+  message: "오늘의 명언",
+  isRead: false,
+  createDate: "2026-11-30T09:00:00",
+};
+
+test("server filters and retries ignore superseded responses", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const requests = [];
+  h.request = (path, { signal }) =>
+    new Promise((resolve, reject) => {
+      requests.push({ path, signal, resolve, reject });
+    });
+  const state = render();
+  assert.equal(state.loading, true);
+  assert.equal(requests[0].path, "/api/notifications");
+  state.selectFilter("TAG");
+  render();
+  assert.equal(requests[0].signal.aborted, true);
+  assert.equal(requests[1].path, "/api/notifications?category=TAG");
+  requests[1].reject(new Error("offline"));
+  requests[0].resolve([reminder]);
+  await settle();
+  assert.equal(render().error, true);
+  render().retry();
+  assert.equal(render().loading, true);
+  requests[2].resolve([{ ...reminder, type: "TAG_REQUEST" }]);
+  await settle();
+  assert.equal(render().notifications[0].category, "TAG");
+  render().selectFilter("TAG");
+  render();
+  assert.equal(requests[3].path, "/api/notifications");
 });
-test("read state is shared across filter changes, deduplicated and disabled outside development", async () => {
-  const { store } = await environment();
-  let changed = 0;
-  const stop = store.subscribeNotifications(() => changed++);
-  assert.ok(store.getNotificationSnapshot().some((item) => !item.isRead));
-  assert.equal(store.markFixtureNotificationRead(5), true);
-  assert.equal(store.markFixtureNotificationRead(5), false);
-  assert.equal(store.markFixtureNotificationRead(-1), false);
-  assert.equal(changed, 1);
-  stop();
-  store.markFixtureNotificationRead(6);
-  assert.equal(changed, 1);
-  globalThis.__DEV__ = false;
-  assert.equal(store.markFixtureNotificationRead(1), false);
-  assert.deepEqual(store.getNotificationSnapshot(), []);
-});
-test("writing and poke navigate to write only when today's quote is not written; close safely returns home", async () => {
-  const { load, store } = await environment();
-  const { useNotifications } = (
-    await load("features/notifications/hooks/useNotifications.ts")
-  ).module;
-  const { h, render } = harness(useNotifications, { hasWrittenToday: false });
-  let state = render();
-  state.openItem(state.notifications.find((item) => item.id === 1));
+
+test("unread taps are deduplicated and navigation waits for successful read", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const writes = [];
+  h.request = (path, options) =>
+    options.method === "PATCH"
+      ? new Promise((resolve, reject) => writes.push({ path, resolve, reject }))
+      : Promise.resolve([reminder]);
+  render();
+  await settle();
+  const state = render();
+  const item = state.notifications[0];
+  const failed = state.openItem(item);
+  await state.openItem(item);
+  assert.equal(writes.length, 1);
+  writes[0].reject(new Error("offline"));
+  await failed;
+  assert.match(render().toast, /읽음 처리/);
+  assert.deepEqual(h.routes, []);
+  const success = render().openItem(item);
+  assert.equal(writes[1].path, "/api/notifications/1/read");
+  writes[1].resolve();
+  await success;
   assert.deepEqual(h.routes, [["push", "/write"]]);
-  assert.equal(
-    store.getNotificationSnapshot().find((item) => item.id === 1).isRead,
-    true
-  );
-  state.close();
-  assert.equal(h.routes.at(-1), "back");
   h.canGoBack = false;
-  state.close();
+  render().close();
   assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
-  const written = harness(useNotifications, { hasWrittenToday: true });
-  state = written.render();
-  state.openItem(state.notifications.find((item) => item.id === 2));
-  state = written.render();
-  assert.equal(written.h.routes.length, 0);
-  assert.match(state.toast, /태그 수정/);
 });
-test("group invitation shows group/leader/member information, full group uses the exact specification toast", async () => {
+
+test("list exposes four filters, the empty state and wrapping row text", async () => {
   const { load } = await environment();
-  const { useNotifications } = (
-    await load("features/notifications/hooks/useNotifications.ts")
-  ).module;
-  const { h, render } = harness(useNotifications);
-  let state = render();
-  state.openItem(state.notifications.find((item) => item.id === 5));
-  state = render();
-  assert.deepEqual(state.invitation, {
-    groupName: "매일 한 문장",
-    leaderName: "라라진",
-    memberCount: 3,
-  });
-  state.closeInvitation();
-  state = render();
-  assert.equal(state.invitation, null);
-  state.openItem(state.notifications.find((item) => item.id === 6));
-  state = render();
-  assert.equal(state.toast, "최대 인원 5명이 찼어요.");
-  assert.equal(state.invitation, null);
-  assert.equal(h.routes.length, 0);
-});
-test("friend and group notifications open requests while tag targets provide guidance", async () => {
-  const { load } = await environment();
-  const { useNotifications } = (
-    await load("features/notifications/hooks/useNotifications.ts")
-  ).module;
-  const { h, render } = harness(useNotifications);
-  let state = render();
-  for (const id of [3, 4]) {
-    state.openItem(state.notifications.find((item) => item.id === id));
-    state = render();
-    assert.ok(state.toast.length > 0);
-    state.closeToast();
-    state = render();
-    assert.equal(state.toast, "");
-  }
-  for (const id of [7, 11]) {
-    state.openItem(state.notifications.find((item) => item.id === id));
-  }
-  assert.deepEqual(h.routes, [
-    ["push", "/friend-group/add"],
-    ["push", "/friend-group/add"],
-  ]);
-});
-test("list header exposes four filters and close, invitation acceptance stays disabled before API integration", async () => {
-  const { load } = await environment();
-  const { NotificationsScreen } = (
-    await load("features/notifications/screens/NotificationsScreen.tsx")
-  ).module;
+  const {
+    module: { NotificationsScreen },
+  } = await load("features/notifications/screens/NotificationsScreen.tsx");
   const { render } = harness(NotificationsScreen);
-  let tree = render();
+  render();
+  await settle();
+  const tree = render();
   assert.deepEqual(
     nodes(tree)
       .filter((node) => node.props.accessibilityRole === "tab")
@@ -235,60 +200,20 @@ test("list header exposes four filters and close, invitation acceptance stays di
     ["전체보기", "그룹", "친구", "태그"]
   );
   const list = nodes(tree).find((node) => node.type === "FlatList");
-  assert.equal(list.props.data.length, 14);
-  list.props
-    .renderItem({
-      item: list.props.data.find((item) => item.id === 5),
-      index: 4,
-    })
-    .props.onPress();
-  tree = render();
-  const dialog = nodes(tree).find((node) => node.type === "ConfirmDialog");
-  assert.equal(dialog.props.visible, true);
-  assert.match(dialog.props.title, /매일 한 문장 그룹 초대/);
-  assert.equal(dialog.props.confirmDisabled, true);
-  assert.equal(dialog.props.confirmLabel, "수락");
-});
-test("empty/loading/error are reachable without changing stored reads and retry returns to the list", async () => {
-  const { load, store } = await environment();
-  const { useNotifications } = (
-    await load("features/notifications/hooks/useNotifications.ts")
-  ).module;
-  const { render } = harness(useNotifications);
-  let state = render();
-  const before = store.getNotificationSnapshot();
-  state.nextScenario();
-  state = render();
-  assert.equal(state.notifications.length, 0);
-  state.nextScenario();
-  state = render();
-  assert.equal(state.loading, true);
-  state.nextScenario();
-  state = render();
-  assert.equal(state.error, true);
-  state.retry();
-  state = render();
-  assert.equal(state.notifications.length, 14);
-  assert.equal(store.getNotificationSnapshot(), before);
-});
-test("empty screen follows the latest specification text and rows keep long text available for wrapping", async () => {
-  const { load, store } = await environment();
-  const { NotificationsScreen } = (
-    await load("features/notifications/screens/NotificationsScreen.tsx")
-  ).module;
-  const { render } = harness(NotificationsScreen);
-  const tree = render();
-  const list = nodes(tree).find((node) => node.type === "FlatList");
   assert.match(text(list.props.ListEmptyComponent), /도착한 알림이 없어요/);
   assert.match(
     text(list.props.ListEmptyComponent),
     /알림이 오면 바로 알려드릴게요/
   );
-  const { NotificationRow } = (
-    await load("features/notifications/components/NotificationRow.tsx")
-  ).module;
+  const {
+    module: { NotificationRow },
+  } = await load("features/notifications/components/NotificationRow.tsx");
   const item = {
-    ...store.getNotificationSnapshot()[0],
+    id: 1,
+    category: null,
+    kind: "writing",
+    createdAt: Date.now(),
+    isRead: false,
     message: "아주 긴 알림 문장입니다. ".repeat(10),
   };
   const row = NotificationRow({ item, onPress: () => {} });
