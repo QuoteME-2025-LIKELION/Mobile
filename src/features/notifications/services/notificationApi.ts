@@ -14,6 +14,7 @@ type NotificationResponse = {
   message: string;
   createDate: string;
   isRead: boolean;
+  targetId?: number | null;
   quoteDate?: string | null;
 };
 
@@ -27,24 +28,27 @@ export async function loadNotifications(
     `/api/notifications${query}`,
     { signal }
   );
-  return items.map(({ id, type, message, createDate, isRead, quoteDate }) => ({
-    id,
-    category: type.startsWith("GROUP_")
-      ? "GROUP"
-      : type.startsWith("FRIEND_") || type === "POKE"
-        ? "FRIEND"
-        : type === "TAG" || type.startsWith("TAG_")
-          ? "TAG"
-          : null,
-    kind:
-      type === "QUOTE_REMINDER" || type === "POKE"
-        ? "writing"
-        : type === "TAG_REQUEST"
-          ? "tag-request"
-          : "general",
-    message,
-    createdAt: Date.parse(createDate),
-    isRead,
-    quoteDate,
-  }));
+  return items.map(
+    ({ id, type, message, createDate, isRead, targetId, quoteDate }) => ({
+      id,
+      category: type.startsWith("GROUP_")
+        ? "GROUP"
+        : type.startsWith("FRIEND_") || type === "POKE"
+          ? "FRIEND"
+          : type === "TAG" || type.startsWith("TAG_")
+            ? "TAG"
+            : null,
+      kind:
+        type === "QUOTE_REMINDER" || type === "POKE"
+          ? "writing"
+          : type === "TAG_REQUEST"
+            ? "tag-request"
+            : "general",
+      message,
+      createdAt: Date.parse(createDate),
+      isRead,
+      targetId,
+      quoteDate,
+    })
+  );
 }

@@ -8,10 +8,8 @@ import { NOTIFICATION_FILTERS } from "../constants/notificationTypes";
 import { NotificationRow } from "../components/NotificationRow";
 import { useNotifications } from "../hooks/useNotifications";
 import { styles } from "./NotificationsScreen.styles";
-export function NotificationsScreen({
-  hasWrittenToday = false,
-}: { hasWrittenToday?: boolean } = {}) {
-  const state = useNotifications({ hasWrittenToday });
+export function NotificationsScreen() {
+  const state = useNotifications();
   const { width } = useWindowDimensions();
   return (
     <SafeAreaView style={styles.screen}>

@@ -76,6 +76,16 @@ async function environment() {
   imports["@/features/notifications/utils/getNotificationFeedDate"] = url(
     date.code
   );
+  const friends = await load(
+    "features/write/services/createFriendsResource.ts"
+  );
+  imports["@/features/write/services/createFriendsResource"] = url(
+    friends.code
+  );
+  const quoteTags = await load("features/quote-tags/services/quoteTagsApi.ts");
+  imports["@/features/quote-tags/services/quoteTagsApi"] = url(quoteTags.code);
+  const home = await load("features/home/services/createHomeResource.ts");
+  imports["@/features/home/services/createHomeResource"] = url(home.code);
   const api = await load("features/notifications/services/notificationApi.ts");
   imports["@/features/notifications/services/notificationApi"] = url(api.code);
   imports["@/features/auth/services/session"] = url(
@@ -168,7 +178,9 @@ test("unread taps are deduplicated and navigation waits for successful read", as
   h.request = (path, options) =>
     options.method === "PATCH"
       ? new Promise((resolve, reject) => writes.push({ path, resolve, reject }))
-      : Promise.resolve([reminder]);
+      : Promise.resolve(
+          path.startsWith("/api/quotes?") ? { myQuotes: [] } : [reminder]
+        );
   render();
   await settle();
   const state = render();
@@ -250,7 +262,7 @@ test("relative timestamps cover boundaries, future timestamps and invalid values
   assert.equal(formatNotificationTime(NaN, now), "");
   assert.equal(formatNotificationTime(now - 360 * 86400000, now), "1년 전");
 });
-test("notification route stays development-only and passes the explicit written-today preview flag", async () => {
+test("notification route stays development-only", async () => {
   const { load } = await environment();
   const {
     module: { default: Route },
@@ -259,11 +271,8 @@ test("notification route stays development-only and passes the explicit written-
       "export const NotificationsScreen='NotificationsScreen';"
     ),
   });
-  const { h, render } = harness(Route);
-  h.params = { written: "1" };
-  assert.equal(render().props.hasWrittenToday, true);
-  h.params = {};
-  assert.equal(render().props.hasWrittenToday, false);
+  const { render } = harness(Route);
+  assert.equal(render().type, "NotificationsScreen");
   globalThis.__DEV__ = false;
   assert.equal(Route().type, "Redirect");
   assert.equal(Route().props.href, "/");
@@ -295,5 +304,87 @@ test("tag notifications open the date feed without requiring the quote ID", asyn
       { pathname: "/notification-feed", params: { date: "2026-11-28" } },
     ],
     ["push", "/home"],
+  ]);
+});
+
+test("tag requests and writing reminders open the editor for the matching own quote", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  h.request = async (path) =>
+    path.startsWith("/api/quotes?")
+      ? { myQuotes: [{ id: 84, content: "오늘 쓴 명언" }] }
+      : [
+          {
+            ...reminder,
+            id: 2,
+            type: "TAG_REQUEST",
+            isRead: true,
+            targetId: 21,
+            quoteDate: "2026-11-28",
+          },
+          { ...reminder, isRead: true },
+        ];
+  render();
+  await settle();
+  const state = render();
+  await state.openItem(state.notifications[0]);
+  assert.deepEqual(h.routes[0], [
+    "push",
+    { pathname: "/quote-tags", params: { date: "2026-11-28", quoteId: "21" } },
+  ]);
+  await state.openItem(state.notifications[1]);
+  assert.equal(h.routes[1][1].pathname, "/quote-tags");
+  assert.equal(h.routes[1][1].params.quoteId, "84");
+});
+
+test("tag editor merges pending requests and existing tags, accepting selected requests before saving", async () => {
+  const { load } = await environment();
+  const {
+    module: { loadQuoteTags, saveQuoteTags },
+  } = await load("features/quote-tags/services/quoteTagsApi.ts");
+  const signal = new AbortController().signal;
+  const data = await loadQuoteTags(
+    async (path) =>
+      ({
+        "/api/quotes?date=2026-11-28": {
+          myQuotes: [
+            {
+              id: 21,
+              content: "명언",
+              authorNickname: "나",
+              tags: [{ memberId: 2, nickname: "기존 태그" }],
+            },
+          ],
+        },
+        "/api/settings/friends-list": [{ id: 3, nickname: "친구" }],
+        "/api/profile": { id: 1 },
+        "/api/quotes/21/requests": [
+          { requestId: 9, requesterId: 4, requesterName: "요청자" },
+          { requestId: 10, requesterId: 5, requesterName: "대기" },
+        ],
+      })[path],
+    "2026-11-28",
+    21,
+    signal
+  );
+  assert.deepEqual(data.selectedIds, [2]);
+  assert.deepEqual(
+    data.candidates.map(({ id }) => id),
+    [3, 2, 4, 5]
+  );
+  const writes = [];
+  await saveQuoteTags(
+    async (path, options) => writes.push([path, options.method, options.body]),
+    21,
+    [2, 4],
+    data.requests,
+    signal
+  );
+  assert.deepEqual(writes, [
+    ["/api/quotes/requests/9/accept", "POST", undefined],
+    ["/api/quotes/21/tags", "PATCH", { taggedMemberIds: [2, 4] }],
   ]);
 });

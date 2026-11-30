@@ -8,9 +8,17 @@ import type {
 import { loadNotifications } from "../services/notificationApi";
 import { getNotificationFeedDate } from "../utils/getNotificationFeedDate";
 
-export function useNotifications({
-  hasWrittenToday = false,
-}: { hasWrittenToday?: boolean } = {}) {
+import { localDateKey } from "@/features/home/services/createHomeResource";
+import { loadOwnQuotes } from "@/features/quote-tags/services/quoteTagsApi";
+
+function openQuoteTags(date: string, quoteId: number) {
+  router.push({
+    pathname: "/quote-tags",
+    params: { date, quoteId: String(quoteId) },
+  });
+}
+
+export function useNotifications() {
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [toast, setToast] = useState("");
@@ -19,7 +27,7 @@ export function useNotifications({
     attempt: number;
     items: NotificationItem[] | null;
   } | null>(null);
-  const pendingReads = useRef(new Set<number>());
+  const pendingItems = useRef(new Set<number>());
   const lifetime = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -45,42 +53,53 @@ export function useNotifications({
 
   async function openItem(item: NotificationItem) {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pendingReads.current.has(item.id)) return;
-    if (!item.isRead) {
-      pendingReads.current.add(item.id);
-      try {
-        await session.request(`/api/notifications/${item.id}/read`, {
-          method: "PATCH",
-          signal,
-        });
-        if (signal.aborted) return;
-        setAttempt((value) => value + 1);
-      } catch {
-        if (!signal.aborted) setToast("알림을 읽음 처리하지 못했어요.");
-        return;
-      } finally {
-        pendingReads.current.delete(item.id);
+    if (!signal || signal.aborted || pendingItems.current.has(item.id)) return;
+    pendingItems.current.add(item.id);
+    try {
+      if (!item.isRead) {
+        try {
+          await session.request(`/api/notifications/${item.id}/read`, {
+            method: "PATCH",
+            signal,
+          });
+          if (signal.aborted) return;
+          setAttempt((value) => value + 1);
+        } catch {
+          if (!signal.aborted) setToast("알림을 읽음 처리하지 못했어요.");
+          return;
+        }
       }
-    }
-    if (item.kind === "writing") {
-      if (hasWrittenToday) {
-        setToast("작성한 명언의 태그 수정은 준비 중이에요.");
+      if (item.kind === "writing") {
+        const date = localDateKey();
+        try {
+          const quotes = await loadOwnQuotes(session.request, date, signal);
+          if (signal.aborted) return;
+          const written = quotes.find(
+            ({ content }) => typeof content === "string" && content.trim()
+          );
+          if (written) openQuoteTags(date, written.id);
+          else router.push("/write");
+        } catch {
+          if (!signal.aborted) setToast("오늘의 명언을 확인하지 못했어요.");
+        }
         return;
       }
-      router.push("/write");
-      return;
-    }
-    if (item.category === "GROUP" || item.category === "FRIEND") {
-      router.push("/friend-group/add");
-      return;
-    }
-    if (item.kind === "tag-request") {
-      setToast("태그 요청 확인은 준비 중이에요.");
-    } else if (item.category === "TAG") {
-      const date = getNotificationFeedDate(item.quoteDate);
-      router.push(
-        date ? { pathname: "/notification-feed", params: { date } } : "/home"
-      );
+      if (item.category === "GROUP" || item.category === "FRIEND") {
+        router.push("/friend-group/add");
+        return;
+      }
+      if (item.kind === "tag-request") {
+        const date = getNotificationFeedDate(item.quoteDate);
+        if (date && item.targetId != null) openQuoteTags(date, item.targetId);
+        else router.push("/home");
+      } else if (item.category === "TAG") {
+        const date = getNotificationFeedDate(item.quoteDate);
+        router.push(
+          date ? { pathname: "/notification-feed", params: { date } } : "/home"
+        );
+      }
+    } finally {
+      pendingItems.current.delete(item.id);
     }
   }
 

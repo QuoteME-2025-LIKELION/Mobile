@@ -6,6 +6,7 @@ export type NotificationItem = {
   message: string;
   createdAt: number;
   isRead: boolean;
+  targetId?: number | null;
   quoteDate?: string | null;
 };
 export const NOTIFICATION_FILTERS = [
