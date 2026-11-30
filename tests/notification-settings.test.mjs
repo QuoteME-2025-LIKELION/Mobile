@@ -22,85 +22,94 @@ const { formatReminderTime } = await load(
   "features/notification-settings/constants/notificationOptions.ts"
 );
 
-test("notification defaults follow the latest specification: all On and 9 PM", () => {
-  const { render } = harness(useNotificationSettings);
+const serverSettings = {
+  groupEnabled: true,
+  tagEnabled: true,
+  friendEnabled: true,
+  pokeEnabled: true,
+  likeEnabled: true,
+  quoteReminderEnabled: true,
+  marketingEnabled: true,
+  quoteReminderTime: "21:35",
+};
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+async function loaded(component = useNotificationSettings) {
+  const view = harness(component);
+  const calls = [];
+  view.h.request = async (path, options) => {
+    calls.push({ path, ...options });
+    return options.body ?? serverSettings;
+  };
+  view.render();
+  await settle();
+  return { ...view, calls };
+}
+
+test("loads server values and master saves six categories while marketing stays independent", async () => {
+  const { render, calls } = await loaded();
   const form = render();
-  assert.equal(form.allEnabled, true);
-  assert.ok(Object.values(form.settings).every(Boolean));
-  assert.equal(formatReminderTime(form.reminderTime), "오후 9:00");
+  assert.equal(calls[0].path, "/api/notifications/settings");
+  assert.equal(formatReminderTime(form.reminderTime), "오후 9:35");
+  await form.toggleAll();
+  assert.equal(render().allEnabled, false);
+  assert.deepEqual(calls[1].body, {
+    ...serverSettings,
+    groupEnabled: false,
+    tagEnabled: false,
+    friendEnabled: false,
+    pokeEnabled: false,
+    likeEnabled: false,
+    quoteReminderEnabled: false,
+  });
+  assert.equal(calls[1].method, "PUT");
+  await render().selectItem("marketingEnabled");
+  assert.equal(calls[2].body.marketingEnabled, false);
+  assert.equal(render().settings.groupEnabled, false);
 });
-test("master Off blocks every child including marketing and displays an explanation without changing settings", () => {
-  const { render } = harness(useNotificationSettings);
-  let form = render();
-  form.toggleAll();
-  form = render();
-  assert.equal(form.allEnabled, false);
-  assert.ok(Object.values(form.settings).every((value) => !value));
-  form.selectItem("marketing");
-  form.selectItem("reminder");
-  form = render();
-  assert.equal(form.settings.marketing, false);
-  assert.equal(form.pickerOpen, false);
-  assert.equal(form.toast, "전체 알림이 꺼져있어요.");
-  form.toggleAll();
-  form = render();
-  assert.ok(Object.values(form.settings).every(Boolean));
-  form.selectItem("group");
-  form = render();
-  assert.equal(form.settings.group, false);
-  assert.equal(form.settings.friend, true);
+
+test("reminder cancel preserves server time and Done saves midnight", async () => {
+  const { render, calls } = await loaded();
+  render().selectItem("quoteReminderEnabled");
+  render().updateTime({ meridiem: "오전", hour: 12, minute: 0 });
+  render().cancelPicker();
+  assert.equal(formatReminderTime(render().reminderTime), "오후 9:35");
+  assert.equal(calls.length, 1);
+  render().selectItem("quoteReminderEnabled");
+  render().updateTime({ meridiem: "오전", hour: 12, minute: 0 });
+  await render().finishPicker();
+  assert.equal(calls[1].body.quoteReminderTime, "00:00");
+  assert.equal(render().draftTime, null);
 });
-test("reminder picker discards cancel, commits Done, and formats noon/midnight labels", () => {
-  const { render } = harness(useNotificationSettings);
-  let form = render();
-  form.selectItem("reminder");
-  form = render();
-  form.updateTime({ meridiem: "오전", hour: 12, minute: 35 });
-  form = render();
-  form.cancelPicker();
-  form = render();
-  assert.equal(formatReminderTime(form.reminderTime), "오후 9:00");
-  form.selectItem("reminder");
-  form = render();
-  assert.equal(formatReminderTime(form.draftTime), "오후 9:00");
-  form.updateTime({ meridiem: "오전", hour: 12, minute: 0 });
-  form = render();
-  form.finishPicker();
-  form = render();
-  assert.equal(form.pickerOpen, false);
-  assert.equal(formatReminderTime(form.reminderTime), "오전 12:00");
-  assert.equal(
-    formatReminderTime({ meridiem: "오후", hour: 12, minute: 5 }),
-    "오후 12:05"
-  );
+
+test("failed writes restore the current settings and ignore duplicate submissions", async () => {
+  const { h, render } = await loaded();
+  const writes = [];
+  h.request = (_path, options) =>
+    new Promise((_resolve, reject) => {
+      writes.push({ ...options, reject });
+    });
+  const save = render().toggleAll();
+  await render().toggleAll();
+  assert.equal(writes.length, 1);
+  assert.equal(render().saving, true);
+  writes[0].reject(new Error("offline"));
+  await save;
+  assert.equal(render().allEnabled, true);
+  assert.deepEqual(render().settings, serverSettings);
+  assert.equal(render().toast, "알림 설정 저장에 실패했습니다.");
 });
-test("notification screen exposes five child settings, locks marketing too, and opens a picker from the reminder row", () => {
-  const { render } = harness(NotificationSettingsScreen);
-  let tree = render();
-  assert.match(text(tree), /오후 9:00/);
-  assert.equal(nodes(tree).filter((n) => n.type === "Pressable").length, 6);
-  nodes(tree)
-    .find((n) => n.props.accessibilityLabel === "오늘의 명언 남기기 알림")
-    .props.onPress();
-  tree = render();
-  assert.equal(
-    nodes(tree).find((n) => n.type === "ReminderTimePicker").props.time.hour,
-    9
-  );
-  nodes(tree)
-    .find((n) => n.type === "ReminderTimePicker")
-    .props.onClose();
-  tree = render();
-  nodes(tree)
-    .find((n) => n.props.accessibilityLabel === "전체 알림 허용")
-    .props.onPress();
-  tree = render();
-  assert.equal(
-    nodes(tree).find((n) => n.props.accessibilityLabel === "마케팅 정보 수신")
-      .props.accessibilityState.disabled,
-    true
-  );
+
+test("screen enables marketing when the other categories are off", async () => {
+  const { render } = await loaded(NotificationSettingsScreen);
+  const find = (label) =>
+    nodes(render()).find((n) => n.props.accessibilityLabel === label);
+  await find("전체 알림 허용").props.onPress();
+  await settle();
+  assert.equal(find("마케팅 정보 수신").props.disabled, false);
+  assert.equal(find("오늘의 명언 남기기 알림").props.disabled, true);
 });
+
 test("time picker closes via Android back and outside, and Done is separate", () => {
   let cancelled = 0,
     done = 0;
