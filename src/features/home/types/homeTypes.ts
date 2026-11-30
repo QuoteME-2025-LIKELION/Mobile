@@ -1,6 +1,7 @@
 export type FeedItem = {
   id: number;
   memberId?: number;
+  birthYear?: string | null;
   nickname: string;
   introduction?: string;
   profileImage?: string;
@@ -8,6 +9,8 @@ export type FeedItem = {
   tags: string[];
   timeAgo?: string;
   isAiGenerated?: boolean;
+  isBookmarked?: boolean;
+  myTagStatus?: "TAGGED" | "REQUESTED" | "NONE";
 };
 export type FeedGroup = { id: number; name: string };
 export type MyQuote = {
@@ -15,6 +18,7 @@ export type MyQuote = {
   content: string;
   nickname: string;
   birthYear: string | null;
+  isBookmarked?: boolean;
   tags: string[];
 };
 export type MyProfile = {

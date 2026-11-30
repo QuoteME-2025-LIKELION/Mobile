@@ -1,6 +1,7 @@
 import { useRef, type ComponentRef } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ToastMessage } from "@/components/ToastMessage";
 import { AppText } from "@/components/AppText";
 import {
   HOURS,
@@ -10,11 +11,19 @@ import {
 import { styles } from "./ReminderTimePicker.styles";
 export function ReminderTimePicker({
   time,
+  saving = false,
+  doneLabel = "완료",
+  toast,
+  onCloseToast,
   onChange,
   onClose,
   onDone,
 }: {
   time: ReminderTime;
+  saving?: boolean;
+  doneLabel?: string;
+  toast?: string;
+  onCloseToast?: () => void;
   onChange: (value: Partial<ReminderTime>) => void;
   onClose: () => void;
   onDone: () => void;
@@ -50,6 +59,7 @@ export function ReminderTimePicker({
               <TimeColumn
                 label="오전·오후"
                 values={["오전", "오후"]}
+                disabled={saving}
                 selected={time.meridiem}
                 onSelect={(value) =>
                   onChange({ meridiem: value as ReminderTime["meridiem"] })
@@ -59,13 +69,17 @@ export function ReminderTimePicker({
               <TimeColumn
                 label="시"
                 values={HOURS}
+                disabled={saving}
                 selected={time.hour}
                 onSelect={(value) => onChange({ hour: Number(value) })}
                 suffix="시"
               />
               <TimeColumn
                 label="분"
-                values={MINUTES}
+                values={[...new Set([...MINUTES, time.minute])].sort(
+                  (a, b) => a - b
+                )}
+                disabled={saving}
                 selected={time.minute}
                 onSelect={(value) => onChange({ minute: Number(value) })}
                 suffix="분"
@@ -73,12 +87,14 @@ export function ReminderTimePicker({
             </View>
             <Pressable
               accessibilityRole="button"
+              disabled={saving}
               onPress={onDone}
               style={styles.done}
             >
-              <AppText style={styles.doneText}>완료</AppText>
+              <AppText style={styles.doneText}>{doneLabel}</AppText>
             </Pressable>
           </ScrollView>
+          {toast && <ToastMessage message={toast} onClose={onCloseToast} />}
         </View>
       </View>
     </Modal>
@@ -86,12 +102,14 @@ export function ReminderTimePicker({
 }
 function TimeColumn({
   label,
+  disabled,
   values,
   selected,
   onSelect,
   suffix,
 }: {
   label: string;
+  disabled: boolean;
   values: readonly (string | number)[];
   selected: string | number;
   onSelect: (value: string | number) => void;
@@ -117,7 +135,8 @@ function TimeColumn({
         <Pressable
           key={value}
           accessibilityRole="radio"
-          accessibilityState={{ selected: value === selected }}
+          accessibilityState={{ selected: value === selected, disabled }}
+          disabled={disabled}
           onPress={() => {
             onSelect(value);
             center(value, true);

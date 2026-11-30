@@ -1,18 +1,21 @@
 import { Image } from "expo-image";
-import { FlatList, Pressable, View, useWindowDimensions } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AppText } from "@/components/AppText";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ToastMessage } from "@/components/ToastMessage";
 import { NOTIFICATION_FILTERS } from "../constants/notificationTypes";
 import { NotificationRow } from "../components/NotificationRow";
 import { useNotifications } from "../hooks/useNotifications";
 import { styles } from "./NotificationsScreen.styles";
-export function NotificationsScreen({
-  hasWrittenToday = false,
-}: { hasWrittenToday?: boolean } = {}) {
-  const state = useNotifications({ hasWrittenToday });
+export function NotificationsScreen() {
+  const state = useNotifications();
   const { width } = useWindowDimensions();
   return (
     <SafeAreaView style={styles.screen}>
@@ -31,11 +34,7 @@ export function NotificationsScreen({
             accessible={false}
           />
         </Pressable>
-        <AppText
-          accessibilityRole="header"
-          onLongPress={__DEV__ ? state.nextScenario : undefined}
-          style={styles.title}
-        >
+        <AppText accessibilityRole="header" style={styles.title}>
           알림
         </AppText>
         <View style={styles.spacer} />
@@ -64,55 +63,59 @@ export function NotificationsScreen({
           </Pressable>
         ))}
       </View>
-      {state.loading ? (
-        <View style={styles.empty}>
-          <AppText accessibilityRole="progressbar" style={styles.emptyTitle}>
-            알림을 불러오는 중이에요
-          </AppText>
-        </View>
-      ) : state.error ? null : (
-        <FlatList
-          key={state.filter ?? "all"}
-          style={styles.list}
-          contentContainerStyle={[
-            styles.listContent,
-            width <= 360 && styles.narrowList,
-            state.notifications.length === 0 && styles.emptyList,
-          ]}
-          data={state.notifications}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item, index }) => (
-            <NotificationRow
-              item={item}
-              last={index === state.notifications.length - 1}
-              onPress={() => state.openItem(item)}
-            />
-          )}
-          ListEmptyComponent={
+      <FlatList
+        key={state.filter ?? "all"}
+        style={styles.list}
+        refreshControl={
+          <RefreshControl
+            refreshing={state.refreshing}
+            onRefresh={state.refresh}
+          />
+        }
+        contentContainerStyle={[
+          styles.listContent,
+          width <= 360 && styles.narrowList,
+          state.notifications.length === 0 && styles.emptyList,
+        ]}
+        data={state.notifications}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={({ item, index }) => (
+          <NotificationRow
+            item={item}
+            last={index === state.notifications.length - 1}
+            onPress={() => state.openItem(item)}
+          />
+        )}
+        ListEmptyComponent={
+          state.loading ? (
+            <View style={styles.empty}>
+              <AppText
+                accessibilityRole="progressbar"
+                style={styles.emptyTitle}
+              >
+                알림을 불러오는 중이에요
+              </AppText>
+            </View>
+          ) : state.error ? (
+            <View style={styles.empty}>
+              <AppText style={styles.emptyTitle}>
+                알림을 불러오지 못했어요
+              </AppText>
+              <Pressable accessibilityRole="button" onPress={state.retry}>
+                <AppText style={styles.emptySub}>다시 시도</AppText>
+              </Pressable>
+            </View>
+          ) : (
             <View style={styles.empty}>
               <AppText style={styles.emptyTitle}>도착한 알림이 없어요</AppText>
               <AppText style={styles.emptySub}>
                 알림이 오면 바로 알려드릴게요
               </AppText>
             </View>
-          }
-        />
-      )}
-      <ConfirmDialog
-        visible={state.invitation !== null}
-        title={`${state.invitation?.groupName ?? ""} 그룹 초대를 수락할까요?`}
-        description={`그룹장 ${state.invitation?.leaderName ?? ""}\n멤버 ${state.invitation?.memberCount ?? 0}명`}
-        dismissLabel="취소"
-        confirmLabel="수락"
-        confirmDisabled
-        onClose={state.closeInvitation}
-        onConfirm={state.closeInvitation}
+          )
+        }
       />
-      <ToastMessage
-        message={state.toast}
-        onClose={state.closeToast}
-        errorMessage={state.error ? "알림을 불러오지 못했어요." : ""}
-      />
+      <ToastMessage message={state.toast} onClose={state.closeToast} />
     </SafeAreaView>
   );
 }

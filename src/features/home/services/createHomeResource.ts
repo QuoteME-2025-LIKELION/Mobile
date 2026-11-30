@@ -17,16 +17,20 @@ type QuoteList = {
     authorNickname: string;
     birthYear: string | null;
     taggedNicknames?: string[] | null;
+    isBookmarked?: boolean;
   }[];
   otherQuotes: {
     id: number;
     content: string;
     authorNickname: string;
+    authorBirthYear?: string | null;
     authorIntroduction?: string | null;
     authorProfileImage?: string | null;
     timeAgo?: string;
     taggedNicknames?: string[] | null;
+    isBookmarked?: boolean;
     isAiGenerated?: boolean;
+    myTagStatus?: FeedItem["myTagStatus"];
   }[];
   unwrittenMembers: {
     memberId: number;
@@ -34,9 +38,23 @@ type QuoteList = {
     profileImage?: string | null;
   }[];
 };
+type ArchiveQuote = {
+  id: number;
+  content: string;
+  authorName?: string;
+  authorNickname?: string;
+  authorBirthYear?: number | null;
+  isBookmarked?: boolean;
+  tags?: { nickname: string }[];
+  taggedMemberNames?: string[];
+  taggedMembers?: string[];
+};
 export type HomeSnapshot = {
   status: "idle" | "loading" | "success" | "error";
   data: HomeData | null;
+  ownQuoteError?: boolean;
+  refreshing?: boolean;
+  refreshError?: boolean;
   groupId: number | null;
   date: string;
 };
@@ -96,17 +114,25 @@ export function mapQuoteList(
         nickname: mine.authorNickname,
         birthYear: mine.birthYear,
         tags: parseTags(mine.taggedNicknames),
+        ...(typeof mine.isBookmarked === "boolean" && {
+          isBookmarked: mine.isBookmarked,
+        }),
       }
     : null;
   const items: FeedItem[] = value.otherQuotes.map((quote) => ({
     id: quote.id,
     nickname: quote.authorNickname,
+    ...(quote.authorBirthYear != null && { birthYear: quote.authorBirthYear }),
     introduction: quote.authorIntroduction ?? undefined,
     profileImage: quote.authorProfileImage ?? undefined,
     content: quote.content,
     tags: parseTags(quote.taggedNicknames),
     timeAgo: quote.timeAgo,
     isAiGenerated: quote.isAiGenerated === true,
+    ...(typeof quote.isBookmarked === "boolean" && {
+      isBookmarked: quote.isBookmarked,
+    }),
+    ...(quote.myTagStatus && { myTagStatus: quote.myTagStatus }),
   }));
   for (const item of items)
     if (
@@ -129,12 +155,12 @@ export function mapQuoteList(
   );
   return { myQuote, items };
 }
-export function createHomeResource(request: Request) {
+export function createHomeResource(request: Request, fixedDate?: string) {
   let snapshot: HomeSnapshot = {
     status: "idle",
     data: null,
     groupId: null,
-    date: localDateKey(),
+    date: fixedDate ?? localDateKey(),
   };
   let sequence = 0;
   let controller: AbortController | null = null;
@@ -143,13 +169,22 @@ export function createHomeResource(request: Request) {
     snapshot = next;
     listeners.forEach((fn) => fn());
   };
-  async function load(groupId = snapshot.groupId) {
+  async function load(groupId = snapshot.groupId, refreshing = false) {
     const version = ++sequence;
     controller?.abort();
     const active = new AbortController();
     controller = active;
-    const date = localDateKey();
-    emit({ ...snapshot, status: "loading", groupId, date });
+    const date = fixedDate ?? localDateKey();
+    const retainFeed =
+      refreshing && snapshot.status === "success" && snapshot.date === date;
+    emit({
+      ...snapshot,
+      status: retainFeed ? "success" : "loading",
+      groupId,
+      date,
+      refreshing,
+      refreshError: false,
+    });
     const query = `?date=${date}${groupId === null ? "" : `&groupId=${groupId}`}`;
     try {
       const [profile, groups, quotes, unread] = await Promise.all([
@@ -169,23 +204,77 @@ export function createHomeResource(request: Request) {
         )
       )
         throw new Error("Invalid groups");
+      const feed = mapQuoteList(quotes, currentProfile.id);
+      const archives =
+        fixedDate && !feed.myQuote?.content
+          ? await request<ArchiveQuote[]>(`/api/archives?date=${date}`, {
+              signal: active.signal,
+            }).catch(() => null)
+          : [];
+      if (version !== sequence) return;
+      // 날짜별 아카이브는 인증한 회원의 명언만 반환한다.
+      const archiveQuote = Array.isArray(archives)
+        ? archives.find(
+            (quote) => typeof quote.content === "string" && quote.content.trim()
+          )
+        : undefined;
+      const myQuote =
+        !feed.myQuote?.content && archiveQuote
+          ? {
+              id: archiveQuote.id,
+              content: archiveQuote.content,
+              nickname:
+                archiveQuote.authorName ??
+                archiveQuote.authorNickname ??
+                currentProfile.nickname,
+              birthYear:
+                archiveQuote.authorBirthYear == null
+                  ? (feed.myQuote?.birthYear ?? null)
+                  : String(archiveQuote.authorBirthYear),
+              isBookmarked:
+                archiveQuote.isBookmarked ?? feed.myQuote?.isBookmarked,
+              tags:
+                archiveQuote.tags?.map((tag) => tag.nickname) ??
+                archiveQuote.taggedMemberNames ??
+                archiveQuote.taggedMembers ??
+                feed.myQuote?.tags ??
+                [],
+            }
+          : feed.myQuote;
       const data = {
         profile: currentProfile,
         groups,
-        ...mapQuoteList(quotes, currentProfile.id),
+        items: feed.items,
+        myQuote,
         unreadCount:
           unread && Number.isFinite(unread.count) ? unread.count : null,
       };
-      emit({ status: "success", data, groupId, date });
+      emit({
+        status: "success",
+        data,
+        groupId,
+        date,
+        ...(!Array.isArray(archives) && { ownQuoteError: true }),
+      });
     } catch {
       if (version === sequence && !active.signal.aborted)
-        emit({ ...snapshot, status: "error" });
+        emit({
+          ...snapshot,
+          status: retainFeed ? "success" : "error",
+          refreshing: false,
+          refreshError: retainFeed,
+        });
     }
   }
   function reset() {
     sequence++;
     controller?.abort();
-    emit({ status: "idle", data: null, groupId: null, date: localDateKey() });
+    emit({
+      status: "idle",
+      data: null,
+      groupId: null,
+      date: fixedDate ?? localDateKey(),
+    });
   }
   return {
     getSnapshot: () => snapshot,
@@ -196,6 +285,9 @@ export function createHomeResource(request: Request) {
       };
     },
     load,
+    refresh: () => {
+      if (!snapshot.refreshing) void load(snapshot.groupId, true);
+    },
     reset,
     invalidate() {
       sequence++;

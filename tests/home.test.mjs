@@ -46,10 +46,10 @@ globalThis.__homeSnapshot = snapshot;
 const replacements = {
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   react: url(
-    `export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
+    `export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
   ),
   "react-native": url(
-    "export const ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
+    "export const ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',RefreshControl='RefreshControl',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
   ),
   "expo-image": url("export const Image='Image';"),
   "expo-router": url(
@@ -57,6 +57,12 @@ const replacements = {
   ),
   "react-native-safe-area-context": url(
     "export const SafeAreaView='SafeAreaView';"
+  ),
+  "@/features/quote-share/QuoteShareImage": url(
+    "export const QuoteShareImage='QuoteShareImage';"
+  ),
+  "@/features/quote-share/useQuoteImageShare": url(
+    "export const useQuoteImageShare=()=>({available:true,quote:null,toast:'',open:quote=>globalThis.__home.shared=quote});"
   ),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/QuoteText": url("export const QuoteText='QuoteText';"),
@@ -69,11 +75,18 @@ const replacements = {
   "@/features/home/utils/splitHomeQuote": url(
     compile(await read("features/home/utils/splitHomeQuote.ts"))
   ),
+  "@/features/auth/services/session": url(
+    "export const session={request:(path,options)=>globalThis.__home.request(path,options)};"
+  ),
+  "@/api/createApiClient": url("export class ApiError extends Error {}"),
   "@/features/home/stores/useHomeData": url(
     "export const useHomeData=()=>globalThis.__homeSnapshot;"
   ),
+  "@/features/home/services/createHomeResource": url(
+    compile(await read("features/home/services/createHomeResource.ts"))
+  ),
   "@/features/home/stores/homeResource": url(
-    "export const homeResource={load:id=>globalThis.__home.loads.push(id)};"
+    "export const homeResource={load:id=>globalThis.__home.loads.push(id)};export const createDatedHomeResource=()=>({load:homeResource.load,reset:()=>{}});"
   ),
   "@/features/moderation/hooks/useFeedModeration": url(
     "export const useFeedModeration=()=>({menu:null,dialog:null,toast:'',openMenu(){},closeMenu(){},closeDialog(){},confirm(){},choose(){},closeToast(){}});"
@@ -154,6 +167,16 @@ test("home split preserves the established quote layout and emoji", () => {
   ]);
   const input = "가".repeat(6) + "😀" + "나".repeat(6);
   assert.equal(splitHomeQuote(input).join(""), input);
+});
+test("home card reflows stored line breaks before splitting the display text", () => {
+  assert.deepEqual(splitHomeQuote("가\n나\n다\n라\n마"), [
+    "가 나 다 라 마",
+    "",
+  ]);
+  assert.deepEqual(
+    splitHomeQuote("  오늘의 작은\r\n\r\n시작이 내일을 만든다  "),
+    ["오늘의 작은", "시작이 내일을 만든다"]
+  );
 });
 test("cards use real avatar and missing introduction stays absent; posted and unwritten IDs are distinct", () => {
   const posted = FeedCard({ item: items[0] });
@@ -328,8 +351,70 @@ test("home uses server data, keeps drawer profile and group changes request new 
   all(tree)
     .find((n) => n.props.label === "알림, 읽지 않은 알림 있음")
     .props.onPress();
-  assert.deepEqual(state.routes.at(-1), {
-    pathname: "/notification",
-    params: { written: "0" },
-  });
+  assert.deepEqual(state.routes.at(-1), "/notification");
+});
+
+test("dated home opens tag editing for its own quote and connects bookmark controls", async () => {
+  const quote = {
+    id: 90,
+    content: "내 명언",
+    nickname: "나",
+    birthYear: null,
+    tags: [],
+  };
+  globalThis.__homeSnapshot = {
+    ...snapshot,
+    data: { ...snapshot.data, myQuote: quote },
+  };
+  try {
+    const { state, render } = harness(HomeScreen, { feedDate: snapshot.date });
+    const requests = [];
+    state.request = async (path, options) =>
+      requests.push([path, options.method]);
+    const card = all(render()).find((node) => node.type === "TodayQuote");
+    card.props.onEditTags();
+    assert.deepEqual(state.routes.at(-1), {
+      pathname: "/quote-tags",
+      params: { date: snapshot.date, quoteId: "90", from: "feed" },
+    });
+    await card.props.onBookmark();
+    assert.deepEqual(requests, [["/api/quotes/90/bookmark", "POST"]]);
+  } finally {
+    globalThis.__homeSnapshot = snapshot;
+  }
+});
+
+test("home shares the displayed date and quote fields for own and friend cards", () => {
+  const quote = {
+    id: 90,
+    content: "내 명언",
+    nickname: "나",
+    birthYear: "1990",
+    tags: ["친구"],
+  };
+  globalThis.__homeSnapshot = {
+    ...snapshot,
+    data: { ...snapshot.data, myQuote: quote },
+  };
+  try {
+    const { state, render } = harness(HomeScreen, { feedDate: snapshot.date });
+    const tree = all(render());
+    tree.find((node) => node.type === "TodayQuote").props.onShare();
+    assert.deepEqual(state.shared, {
+      date: snapshot.date,
+      content: quote.content,
+      authorName: quote.nickname,
+      authorBirthYear: quote.birthYear,
+      taggedNames: quote.tags,
+    });
+    const [written, unwritten] = tree.filter(
+      (node) => node.type === "FeedCard"
+    );
+    written.props.onShare();
+    assert.equal(state.shared.date, snapshot.date);
+    assert.equal(state.shared.content, items[0].content);
+    assert.equal(unwritten.props.onShare, undefined);
+  } finally {
+    globalThis.__homeSnapshot = snapshot;
+  }
 });

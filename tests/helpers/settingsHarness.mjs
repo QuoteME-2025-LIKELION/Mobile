@@ -18,11 +18,11 @@ const theme = url(
 );
 const imports = {
   react: url(
-    `export const useState=initial=>{const h=globalThis.__settings;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useRef=initial=>{const h=globalThis.__settings;const i=h.next++;return h.values[i]??={current:initial};};`
+    `export const useState=initial=>{const h=globalThis.__settings;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=(effect,deps)=>{const h=globalThis.__settings;const i=h.next++;const prev=h.effects[i];if(!prev||deps.some((d,j)=>d!==prev.deps[j])){prev?.cleanup();h.effects[i]={deps,cleanup:effect()};}};export const useRef=initial=>{const h=globalThis.__settings;const i=h.next++;return h.values[i]??={current:initial};};`
   ),
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   "react-native": url(
-    "export const View='View',Pressable='Pressable',ScrollView='ScrollView',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}};"
+    "export const View='View',Pressable='Pressable',ScrollView='ScrollView',RefreshControl='RefreshControl',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}};"
   ),
   "expo-router": url(
     "export const Redirect='Redirect';export const router={canGoBack:()=>globalThis.__settings.canGoBack,back:()=>globalThis.__settings.routes.push('back'),replace:p=>globalThis.__settings.routes.push(['replace',p]),push:p=>globalThis.__settings.routes.push(['push',p])};"
@@ -31,6 +31,9 @@ const imports = {
     "export const SafeAreaView='SafeAreaView';export const useSafeAreaInsets=()=>({top:24,bottom:16});"
   ),
   "@/styles/theme": theme,
+  "@/features/auth/services/session": url(
+    "export const session={request:(...args)=>globalThis.__settings.request(...args)};"
+  ),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/ScreenHeader": url("export const ScreenHeader='ScreenHeader';"),
   "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
@@ -50,6 +53,7 @@ function harness(component, props) {
   const h = {
     next: 0,
     values: [],
+    effects: [],
     routes: [],
     params: { id: "1" },
     canGoBack: true,

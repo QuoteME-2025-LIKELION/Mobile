@@ -1,17 +1,25 @@
 import { Image, type ImageSource } from "expo-image";
 import { useRef, type ComponentRef } from "react";
 import { Pressable, View } from "react-native";
+import { colors } from "@/styles/theme";
 import { AppText } from "@/components/AppText";
 import { QuoteText } from "@/components/QuoteText";
 import type { FeedItem } from "../types/homeTypes";
 import { styles } from "./FeedCard.styles";
 import type { MenuAnchor } from "@/features/moderation/hooks/useFeedModeration";
-// 공유·서버 쓰기는 미연동. 더보기는 개발용 신고/차단 흐름만 연다.
 export function FeedCard({
   item,
   onMore,
+  onShare,
+  onBookmark,
+  bookmarkPending,
+  onRequestTag,
 }: {
   item: FeedItem;
+  onShare?: () => void;
+  onBookmark?: () => void;
+  bookmarkPending?: boolean;
+  onRequestTag?: () => void;
   onMore?: (item: FeedItem, anchor: MenuAnchor) => void;
 }) {
   const moreRef = useRef<ComponentRef<typeof View>>(null);
@@ -87,22 +95,36 @@ export function FeedCard({
                   </AppText>
                 ))}
               </View>
-              <DisabledText label="태그 요청하기">+</DisabledText>
+              <TagAction label="태그 요청하기" onPress={onRequestTag}>
+                {item.myTagStatus === "REQUESTED" ? "태그 요청됨" : "+"}
+              </TagAction>
             </>
           ) : (
-            <DisabledText>
-              {silenced ? "콕 찌르기" : "태그 요청하기"}
-            </DisabledText>
+            <TagAction onPress={onRequestTag}>
+              {silenced
+                ? "콕 찌르기"
+                : item.myTagStatus === "REQUESTED"
+                  ? "태그 요청됨"
+                  : "태그 요청하기"}
+            </TagAction>
           )}
         </View>
         {!silenced && (
           <View style={styles.actions}>
             <FeedIcon
-              label="북마크"
-              source={require("@/assets/images/feed/bookmark-outline.svg")}
+              label={item.isBookmarked ? "북마크 해제" : "북마크"}
+              onPress={onBookmark}
+              disabled={bookmarkPending}
+              source={
+                item.isBookmarked
+                  ? require("@/assets/images/archive/bookmark-filled.svg")
+                  : require("@/assets/images/feed/bookmark-outline.svg")
+              }
+              tintColor={item.isBookmarked ? colors.primary : undefined}
             />
             <FeedIcon
               label="공유하기"
+              onPress={onShare}
               source={require("@/assets/images/feed/share.svg")}
             />
           </View>
@@ -112,19 +134,22 @@ export function FeedCard({
   );
 }
 
-function DisabledText({
+function TagAction({
   children,
   label,
+  onPress,
 }: {
   children: string;
   label?: string;
+  onPress?: () => void;
 }) {
   return (
     <Pressable
-      disabled
+      disabled={!onPress}
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label ?? children}
-      accessibilityState={{ disabled: true }}
+      accessibilityState={{ disabled: !onPress }}
       hitSlop={6}
     >
       <AppText style={styles.request}>{children}</AppText>
@@ -135,19 +160,32 @@ function DisabledText({
 export function FeedIcon({
   label,
   source,
+  onPress,
+  disabled = false,
+  tintColor,
 }: {
   label: string;
   source: ImageSource;
+  onPress?: () => void;
+  disabled?: boolean;
+  tintColor?: string;
 }) {
+  const inactive = disabled || !onPress;
   return (
     <Pressable
-      disabled
+      disabled={inactive}
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: true }}
+      accessibilityState={{ disabled: inactive }}
       hitSlop={8}
     >
-      <Image source={source} style={styles.icon} accessible={false} />
+      <Image
+        source={source}
+        style={styles.icon}
+        tintColor={tintColor}
+        accessible={false}
+      />
     </Pressable>
   );
 }

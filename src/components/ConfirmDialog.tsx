@@ -21,6 +21,8 @@ type Props = {
   confirmLabel?: string;
   confirmTone?: "danger" | "primary" | "muted";
   confirmDisabled?: boolean;
+  keepOpenOnConfirm?: boolean;
+  busy?: boolean;
 };
 
 export function ConfirmDialog({
@@ -33,6 +35,8 @@ export function ConfirmDialog({
   cancelLabel = "돌아가기",
   confirmLabel = "나가기",
   confirmDisabled = false,
+  keepOpenOnConfirm = false,
+  busy = false,
   confirmTone = "danger",
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -66,12 +70,21 @@ export function ConfirmDialog({
       if (finished) action();
     });
   };
+  const close = () => {
+    if (!busy) dismiss(onClose);
+  };
+  const disabled = confirmDisabled || busy;
+  const confirm = () => {
+    if (closing.current) return;
+    if (keepOpenOnConfirm) onConfirm();
+    else dismiss(onConfirm);
+  };
   return (
     <Modal
       transparent
       visible={visible}
       animationType="none"
-      onRequestClose={() => dismiss(onClose)}
+      onRequestClose={close}
       statusBarTranslucent
       navigationBarTranslucent
     >
@@ -84,12 +97,13 @@ export function ConfirmDialog({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={dismissLabel}
-          onPress={() => dismiss(onClose)}
+          onPress={close}
+          disabled={busy}
           style={StyleSheet.absoluteFill}
         />
         <Animated.View
           accessibilityViewIsModal
-          onAccessibilityEscape={() => dismiss(onClose)}
+          onAccessibilityEscape={close}
           style={[
             styles.card,
             {
@@ -115,23 +129,21 @@ export function ConfirmDialog({
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => dismiss(onClose)}
+                onPress={close}
+                disabled={busy}
                 style={styles.button}
               >
                 <AppText>{cancelLabel}</AppText>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                disabled={confirmDisabled}
-                accessibilityState={{ disabled: confirmDisabled }}
-                onPress={confirmDisabled ? undefined : () => dismiss(onConfirm)}
+                disabled={disabled}
+                accessibilityState={{ disabled, busy }}
+                onPress={disabled ? undefined : confirm}
                 style={styles.button}
               >
                 <AppText
-                  style={[
-                    styles[confirmTone],
-                    confirmDisabled && styles.disabled,
-                  ]}
+                  style={[styles[confirmTone], disabled && styles.disabled]}
                 >
                   {confirmLabel}
                 </AppText>

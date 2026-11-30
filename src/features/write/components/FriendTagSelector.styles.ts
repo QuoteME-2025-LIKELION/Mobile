@@ -89,6 +89,14 @@ export const styles = StyleSheet.create({
   },
   removeStrokeForward: { transform: [{ rotate: "45deg" }] },
   removeStrokeBackward: { transform: [{ rotate: "-45deg" }] },
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
+  tab: { minHeight: 44, justifyContent: "center" },
+  tabText: {
+    fontFamily: fonts.quoteBold,
+    fontSize: 16,
+    color: colors["grey-950"],
+  },
+  inactiveTab: { color: colors["grey-400"] },
   row: {
     flexDirection: "row",
     alignItems: "center",

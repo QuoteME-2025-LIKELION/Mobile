@@ -981,3 +981,84 @@ test("refresh exhausted results rechecks usage, preserves selection and waits fo
     assert.equal(state.aiCalls, 1 + remaining);
   }
 });
+
+test("tag request tab separates requesters while selections remain visible across tabs", () => {
+  const { render } = harness(FriendTagSelector, {
+    friends: [
+      { id: 2, nickname: "친구" },
+      { id: 3, nickname: "요청자" },
+    ],
+    requesterIds: new Set([3]),
+    selected: [2, 3],
+    status: "success",
+    onToggle: () => {},
+  });
+  const rows = (tree) =>
+    nodes(tree)
+      .filter((node) => node.props?.accessibilityRole === "checkbox")
+      .map((node) => node.props.accessibilityLabel);
+
+  let tree = render();
+  assert.deepEqual(rows(tree), ["요청자 태그"]);
+  const friendTab = find(
+    tree,
+    (node) =>
+      node.props?.accessibilityRole === "tab" &&
+      node.props.accessibilityState.selected === false
+  );
+  friendTab.props.onPress();
+  tree = render();
+  assert.deepEqual(rows(tree), ["친구 태그"]);
+  for (const name of ["친구", "요청자"]) {
+    assert.ok(
+      find(
+        tree,
+        (node) => node.props?.accessibilityLabel === `${name} 태그 제거`
+      )
+    );
+  }
+});
+
+test("async confirmation stays visible and blocks dismissal while a request is pending", () => {
+  globalThis.__dialogAnimations = [];
+  let confirmed = 0;
+  let closed = 0;
+  const props = {
+    visible: true,
+    keepOpenOnConfirm: true,
+    confirmLabel: "요청하기",
+    onConfirm: () => confirmed++,
+    onClose: () => closed++,
+  };
+  const first = harness(ConfirmDialog, props).render();
+  const confirmButton = (tree, label) =>
+    find(
+      tree,
+      (node) =>
+        node.type === "Pressable" &&
+        nodes(node).some((child) => child.props?.children === label)
+    );
+
+  confirmButton(first, "요청하기").props.onPress();
+  assert.equal(confirmed, 1);
+  assert.equal(globalThis.__dialogAnimations.length, 0);
+
+  const pending = harness(ConfirmDialog, {
+    ...props,
+    busy: true,
+    confirmLabel: "요청 중…",
+  }).render();
+  assert.equal(pending.props.visible, true);
+  assert.equal(confirmButton(pending, "요청 중…").props.disabled, true);
+  pending.props.onRequestClose();
+  assert.equal(closed, 0);
+  assert.equal(globalThis.__dialogAnimations.length, 0);
+
+  const closing = harness(ConfirmDialog, props).render();
+  closing.props.onRequestClose();
+  confirmButton(closing, "요청하기").props.onPress();
+  assert.equal(confirmed, 1);
+  assert.equal(globalThis.__dialogAnimations.length, 1);
+  globalThis.__dialogAnimations[0].finish();
+  assert.equal(closed, 1);
+});

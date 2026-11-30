@@ -1,5 +1,11 @@
 import { Image, type ImageSource } from "expo-image";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
 import { FeedCard } from "../components/FeedCard";
@@ -12,14 +18,24 @@ import { useFeedModeration } from "@/features/moderation/hooks/useFeedModeration
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ToastMessage } from "@/components/ToastMessage";
 import { styles } from "./HomeScreen.styles";
+import { QuoteShareImage } from "@/features/quote-share/QuoteShareImage";
+import { useQuoteImageShare } from "@/features/quote-share/useQuoteImageShare";
 import { useHomeFeed } from "../hooks/useHomeFeed";
 
 // 표시 데이터는 현재 로그인 세션의 서버 응답만 사용한다.
-export function HomeScreen() {
+export function HomeScreen({
+  feedDate,
+  onClose,
+}: { feedDate?: string; onClose?: () => void } = {}) {
+  const share = useQuoteImageShare();
   const moderation = useFeedModeration();
   const {
     hasUnreadNotifications,
     openNotifications,
+    ownQuoteError,
+    refresh,
+    refreshing,
+    refreshError,
     status,
     date,
     profile,
@@ -40,36 +56,80 @@ export function HomeScreen() {
     closeTags,
     toggleFilter,
     selectGroup,
-  } = useHomeFeed();
+    editTags,
+    actionToast,
+    clearActionToast,
+    bookmarkPendingIds,
+    toggleBookmark,
+    tagTarget,
+    tagPending,
+    requestTag,
+    openTagRequest,
+    closeTagRequest,
+  } = useHomeFeed(feedDate);
+  function shareQuote(quote: {
+    content: string | null;
+    nickname: string;
+    birthYear?: string | null;
+    tags: string[];
+  }) {
+    if (quote.content === null) return;
+    share.open({
+      date,
+      content: quote.content,
+      authorName: quote.nickname,
+      authorBirthYear: quote.birthYear,
+      taggedNames: quote.tags,
+    });
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.header} onTouchStart={closeMenus}>
-        <HeaderButton
-          label="아카이브"
-          source={require("@/assets/images/home/archive.svg")}
-          onPress={openArchive}
-        />
-        <View style={styles.headerActions}>
+      {onClose ? (
+        <View style={styles.header}>
           <HeaderButton
-            label={
-              hasUnreadNotifications ? "알림, 읽지 않은 알림 있음" : "알림"
-            }
-            source={
-              hasUnreadNotifications
-                ? require("@/assets/images/home/notification-unread.svg")
-                : require("@/assets/images/home/notification.svg")
-            }
-            onPress={openNotifications}
+            label="이전 화면으로 돌아가기"
+            source={require("@/assets/images/home/return-home.svg")}
+            onPress={onClose}
           />
           <HeaderButton
-            label="메뉴"
-            source={require("@/assets/images/home/menu.svg")}
-            onPress={openDrawer}
+            label="닫기"
+            source={require("@/assets/images/write/close.svg")}
+            onPress={onClose}
           />
         </View>
-      </View>
+      ) : (
+        <View style={styles.header} onTouchStart={closeMenus}>
+          <HeaderButton
+            label="아카이브"
+            source={require("@/assets/images/home/archive.svg")}
+            onPress={openArchive}
+          />
+          <View style={styles.headerActions}>
+            <HeaderButton
+              label={
+                hasUnreadNotifications ? "알림, 읽지 않은 알림 있음" : "알림"
+              }
+              source={
+                hasUnreadNotifications
+                  ? require("@/assets/images/home/notification-unread.svg")
+                  : require("@/assets/images/home/notification.svg")
+              }
+              onPress={openNotifications}
+            />
+            <HeaderButton
+              label="메뉴"
+              source={require("@/assets/images/home/menu.svg")}
+              onPress={openDrawer}
+            />
+          </View>
+        </View>
+      )}
       <ScrollView
         onScrollBeginDrag={closeMenus}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} />
+        }
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
       >
@@ -77,20 +137,30 @@ export function HomeScreen() {
           style={{ zIndex: tagMenuOpen ? 4 : 0 }}
           onTouchStart={closeFilter}
         >
-          {status === "success" ? (
+          {status === "success" && !ownQuoteError ? (
             <TodayQuote
               quote={myQuote}
+              onShare={
+                share.available && myQuote
+                  ? () => shareQuote(myQuote)
+                  : undefined
+              }
+              onEditTags={myQuote ? editTags : undefined}
+              onBookmark={myQuote ? () => toggleBookmark(myQuote) : undefined}
+              bookmarkPending={
+                myQuote ? bookmarkPendingIds.includes(myQuote.id) : false
+              }
               date={date}
               tagMenuOpen={tagMenuOpen}
               onTagMenuChange={setTagMenuOpen}
             />
-          ) : (
-            <View style={styles.statusBox}>
+          ) : status !== "success" ? (
+            <View style={[styles.statusBox, styles.statusArea]}>
               {status !== "error" && (
                 <ActivityIndicator accessibilityLabel="홈 불러오는 중" />
               )}
             </View>
-          )}
+          ) : null}
         </View>
         <View style={styles.feed} onTouchStart={closeTags}>
           {filterOpen && (
@@ -127,6 +197,20 @@ export function HomeScreen() {
               <FeedCard
                 key={`${item.content === null ? "member" : "quote"}-${item.id}`}
                 item={item}
+                onShare={
+                  !share.available || item.content === null
+                    ? undefined
+                    : () => shareQuote(item)
+                }
+                onBookmark={
+                  item.content === null ? undefined : () => toggleBookmark(item)
+                }
+                bookmarkPending={bookmarkPendingIds.includes(item.id)}
+                onRequestTag={
+                  item.content !== null && item.myTagStatus === "NONE"
+                    ? () => openTagRequest(item)
+                    : undefined
+                }
                 onMore={(target, anchor) => {
                   closeMenus();
                   moderation.openMenu(
@@ -173,10 +257,43 @@ export function HomeScreen() {
         onClose={moderation.closeDialog}
         onConfirm={moderation.confirm}
       />
+      {tagTarget && (
+        <ConfirmDialog
+          visible
+          title={`${tagTarget.nickname}님의 명언에\n태그를 요청할까요?`}
+          description=""
+          dismissLabel="취소"
+          confirmLabel={tagPending ? "요청 중…" : "요청하기"}
+          confirmTone="primary"
+          busy={tagPending}
+          keepOpenOnConfirm
+          onClose={closeTagRequest}
+          onConfirm={requestTag}
+        />
+      )}
+      {share.quote && (
+        <QuoteShareImage
+          quote={share.quote}
+          onReady={share.share}
+          onError={share.fail}
+        />
+      )}
       <ToastMessage
-        message={moderation.toast}
-        errorMessage={status === "error" ? "홈을 불러오지 못했어요." : ""}
-        onClose={moderation.closeToast}
+        message={share.toast || actionToast || moderation.toast}
+        errorMessage={
+          status === "error" || refreshError
+            ? "홈을 불러오지 못했어요."
+            : ownQuoteError
+              ? "내 명언을 불러오지 못했어요."
+              : ""
+        }
+        onClose={
+          share.toast
+            ? share.closeToast
+            : actionToast
+              ? clearActionToast
+              : moderation.closeToast
+        }
       />
     </SafeAreaView>
   );

@@ -20,6 +20,7 @@ type Props = {
   friends: WriteFriend[];
   status: "idle" | "loading" | "success" | "error";
   disabled?: boolean;
+  requesterIds?: ReadonlySet<number>;
 };
 
 function Avatar({ uri, size }: { uri?: string; size: number }) {
@@ -56,12 +57,18 @@ export function FriendTagSelector({
   friends,
   status,
   disabled = false,
+  requesterIds,
 }: Props) {
   const [keyword, setKeyword] = useState("");
   const [focused, setFocused] = useState(false);
+  const [showRequests, setShowRequests] = useState(true);
   const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const members = friends.filter((friend) =>
-    friend.nickname.includes(keyword.trim())
+  const hasRequests = friends.some((friend) => requesterIds?.has(friend.id));
+  const requestsActive = hasRequests && showRequests;
+  const members = friends.filter(
+    (friend) =>
+      Boolean(requesterIds?.has(friend.id)) === requestsActive &&
+      friend.nickname.includes(keyword.trim())
   );
   return (
     <View style={styles.container}>
@@ -165,6 +172,31 @@ export function FriendTagSelector({
                 </Pressable>
               ))}
           </ScrollView>
+          {hasRequests && (
+            <View accessibilityRole="tablist" style={styles.tabs}>
+              {[
+                { label: "친구", requests: false },
+                { label: "태그 요청", requests: true },
+              ].map(({ label, requests }) => (
+                <Pressable
+                  key={label}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: requestsActive === requests }}
+                  onPress={() => setShowRequests(requests)}
+                  style={styles.tab}
+                >
+                  <AppText
+                    style={[
+                      styles.tabText,
+                      requestsActive !== requests && styles.inactiveTab,
+                    ]}
+                  >
+                    {label}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
+          )}
           {members.map((friend, index) => (
             <Pressable
               key={friend.id}
