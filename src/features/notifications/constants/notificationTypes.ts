@@ -6,6 +6,7 @@ export type NotificationItem = {
   message: string;
   createdAt: number;
   isRead: boolean;
+  quoteDate?: string | null;
 };
 export const NOTIFICATION_FILTERS = [
   { label: "전체보기", value: null },

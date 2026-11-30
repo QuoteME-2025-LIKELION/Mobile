@@ -24,7 +24,7 @@ export function TodayQuote({
   const today = date ? new Date(`${date}T12:00:00`) : new Date();
   const lines = posted
     ? splitHomeQuote(quote!.content)
-    : ["오늘 있었던 일을 바탕으로", "명언을 남겨보세요"];
+    : ["오늘 있었던 일을 바탕으로", "나만의 명언을 남겨보세요."];
   const closeTags = () => onTagMenuChange(false);
 
   return (

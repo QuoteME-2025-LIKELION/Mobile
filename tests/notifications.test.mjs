@@ -70,6 +70,12 @@ async function environment() {
       module: await import(url(code + `\n// environment ${serial}`)),
     };
   }
+  const date = await load(
+    "features/notifications/utils/getNotificationFeedDate.ts"
+  );
+  imports["@/features/notifications/utils/getNotificationFeedDate"] = url(
+    date.code
+  );
   const api = await load("features/notifications/services/notificationApi.ts");
   imports["@/features/notifications/services/notificationApi"] = url(api.code);
   imports["@/features/auth/services/session"] = url(
@@ -261,4 +267,33 @@ test("notification route stays development-only and passes the explicit written-
   globalThis.__DEV__ = false;
   assert.equal(Route().type, "Redirect");
   assert.equal(Route().props.href, "/");
+});
+
+test("tag notifications open the date feed without requiring the quote ID", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  h.request = async () => [
+    {
+      ...reminder,
+      type: "TAG_ACCEPTED",
+      isRead: true,
+      quoteDate: "2026-11-28",
+    },
+    { ...reminder, id: 2, type: "TAG", isRead: true, quoteDate: "2026-11-31" },
+  ];
+  render();
+  await settle();
+  const state = render();
+  await state.openItem(state.notifications[0]);
+  await state.openItem(state.notifications[1]);
+  assert.deepEqual(h.routes, [
+    [
+      "push",
+      { pathname: "/notification-feed", params: { date: "2026-11-28" } },
+    ],
+    ["push", "/home"],
+  ]);
 });

@@ -14,6 +14,7 @@ type NotificationResponse = {
   message: string;
   createDate: string;
   isRead: boolean;
+  quoteDate?: string | null;
 };
 
 export async function loadNotifications(
@@ -26,7 +27,7 @@ export async function loadNotifications(
     `/api/notifications${query}`,
     { signal }
   );
-  return items.map(({ id, type, message, createDate, isRead }) => ({
+  return items.map(({ id, type, message, createDate, isRead, quoteDate }) => ({
     id,
     category: type.startsWith("GROUP_")
       ? "GROUP"
@@ -44,5 +45,6 @@ export async function loadNotifications(
     message,
     createdAt: Date.parse(createDate),
     isRead,
+    quoteDate,
   }));
 }

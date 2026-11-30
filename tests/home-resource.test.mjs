@@ -33,6 +33,7 @@ function fixture(overrides = {}) {
   const request = async (path, options) => {
     calls.push([path, options]);
     if (path === "/api/profile") return profile;
+    if (path.startsWith("/api/archives?")) return overrides.archives ?? [];
     if (path === "/api/groups/me") return [{ id: 7, name: "실제그룹" }];
     if (path === "/api/notifications/unread-count") return { count: 2 };
     return typeof overrides.quotes === "function"
@@ -207,4 +208,43 @@ test("both own and other quotes require string-array tags, with nullish tags nor
       );
     }
   }
+});
+
+test("notification feed keeps its date across group selection without changing home", async () => {
+  const { resource: home, calls, request } = fixture();
+  const date = "2025-11-28";
+  const datedFeed = createHomeResource(request, date);
+  await home.load();
+  await datedFeed.load();
+  await datedFeed.load(7);
+
+  const quotePaths = calls
+    .map(([path]) => path)
+    .filter((path) => path.startsWith("/api/quotes?"));
+  assert.deepEqual(quotePaths, [
+    `/api/quotes?date=${localDateKey()}`,
+    `/api/quotes?date=${date}`,
+    `/api/quotes?date=${date}&groupId=7`,
+  ]);
+  assert.equal(home.getSnapshot().groupId, null);
+  assert.equal(datedFeed.getSnapshot().date, date);
+});
+
+test("dated home fills its top card from the matching archived quote", async () => {
+  const { request, calls } = fixture({
+    archives: [
+      { id: 22, content: "다른 명언", authorName: "친구" },
+      {
+        id: 24,
+        content: "내 명언",
+        authorName: profile.nickname,
+        taggedMemberNames: ["친구"],
+      },
+    ],
+  });
+  const datedHome = createHomeResource(request, "2025-11-28");
+  await datedHome.load();
+  assert.ok(calls.some(([path]) => path === "/api/archives?date=2025-11-28"));
+  assert.equal(datedHome.getSnapshot().data.myQuote.content, "내 명언");
+  assert.deepEqual(datedHome.getSnapshot().data.myQuote.tags, ["친구"]);
 });

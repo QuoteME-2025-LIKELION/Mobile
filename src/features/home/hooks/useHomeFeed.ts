@@ -1,17 +1,24 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { BackHandler } from "react-native";
-import { homeResource } from "../stores/homeResource";
+import { createDatedHomeResource, homeResource } from "../stores/homeResource";
 import { useHomeData } from "../stores/useHomeData";
-export function useHomeFeed() {
-  const state = useHomeData();
+export function useHomeFeed(feedDate?: string) {
+  const [resource] = useState(() =>
+    feedDate ? createDatedHomeResource(feedDate) : homeResource
+  );
+  const state = useHomeData(resource);
+  useEffect(() => {
+    if (resource === homeResource) return;
+    return resource.reset;
+  }, [resource]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      void homeResource.load();
-    }, [])
+      void resource.load();
+    }, [resource])
   );
   const closeMenus = () => {
     setFilterOpen(false);
@@ -40,7 +47,7 @@ export function useHomeFeed() {
     filterOpen,
     closeMenus,
     retry: () => {
-      void homeResource.load();
+      void resource.load();
     },
     openArchive: () => {
       closeMenus();
@@ -66,7 +73,7 @@ export function useHomeFeed() {
     },
     selectGroup: (id: number | null) => {
       closeMenus();
-      void homeResource.load(id);
+      void resource.load(id);
     },
   };
 }

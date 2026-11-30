@@ -34,6 +34,16 @@ type QuoteList = {
     profileImage?: string | null;
   }[];
 };
+type ArchiveQuote = {
+  id: number;
+  content: string;
+  authorName?: string;
+  authorNickname?: string;
+  authorBirthYear?: number | null;
+  tags?: { nickname: string }[];
+  taggedMemberNames?: string[];
+  taggedMembers?: string[];
+};
 export type HomeSnapshot = {
   status: "idle" | "loading" | "success" | "error";
   data: HomeData | null;
@@ -129,12 +139,12 @@ export function mapQuoteList(
   );
   return { myQuote, items };
 }
-export function createHomeResource(request: Request) {
+export function createHomeResource(request: Request, fixedDate?: string) {
   let snapshot: HomeSnapshot = {
     status: "idle",
     data: null,
     groupId: null,
-    date: localDateKey(),
+    date: fixedDate ?? localDateKey(),
   };
   let sequence = 0;
   let controller: AbortController | null = null;
@@ -148,17 +158,22 @@ export function createHomeResource(request: Request) {
     controller?.abort();
     const active = new AbortController();
     controller = active;
-    const date = localDateKey();
+    const date = fixedDate ?? localDateKey();
     emit({ ...snapshot, status: "loading", groupId, date });
     const query = `?date=${date}${groupId === null ? "" : `&groupId=${groupId}`}`;
     try {
-      const [profile, groups, quotes, unread] = await Promise.all([
+      const [profile, groups, quotes, unread, archives] = await Promise.all([
         request<MyProfile>("/api/profile", { signal: active.signal }),
         request<FeedGroup[]>("/api/groups/me", { signal: active.signal }),
         request<QuoteList>(`/api/quotes${query}`, { signal: active.signal }),
         request<{ count: number }>("/api/notifications/unread-count", {
           signal: active.signal,
         }).catch(() => null),
+        fixedDate
+          ? request<ArchiveQuote[]>(`/api/archives?date=${date}`, {
+              signal: active.signal,
+            }).catch(() => [])
+          : [],
       ]);
       if (version !== sequence) return;
       const currentProfile = parseProfile(profile);
@@ -169,10 +184,40 @@ export function createHomeResource(request: Request) {
         )
       )
         throw new Error("Invalid groups");
+      const feed = mapQuoteList(quotes, currentProfile.id);
+      const archiveQuote = Array.isArray(archives)
+        ? archives.find(
+            (quote) =>
+              quote.authorName === currentProfile.nickname ||
+              quote.authorNickname === currentProfile.nickname
+          )
+        : undefined;
+      const myQuote =
+        !feed.myQuote?.content && archiveQuote
+          ? {
+              id: archiveQuote.id,
+              content: archiveQuote.content,
+              nickname:
+                archiveQuote.authorName ??
+                archiveQuote.authorNickname ??
+                currentProfile.nickname,
+              birthYear:
+                archiveQuote.authorBirthYear == null
+                  ? (feed.myQuote?.birthYear ?? null)
+                  : String(archiveQuote.authorBirthYear),
+              tags:
+                archiveQuote.tags?.map((tag) => tag.nickname) ??
+                archiveQuote.taggedMemberNames ??
+                archiveQuote.taggedMembers ??
+                feed.myQuote?.tags ??
+                [],
+            }
+          : feed.myQuote;
       const data = {
         profile: currentProfile,
         groups,
-        ...mapQuoteList(quotes, currentProfile.id),
+        items: feed.items,
+        myQuote,
         unreadCount:
           unread && Number.isFinite(unread.count) ? unread.count : null,
       };
@@ -185,7 +230,12 @@ export function createHomeResource(request: Request) {
   function reset() {
     sequence++;
     controller?.abort();
-    emit({ status: "idle", data: null, groupId: null, date: localDateKey() });
+    emit({
+      status: "idle",
+      data: null,
+      groupId: null,
+      date: fixedDate ?? localDateKey(),
+    });
   }
   return {
     getSnapshot: () => snapshot,

@@ -9,3 +9,7 @@ session.subscribe(() => {
   if (next !== memberId || next === null) homeResource.reset();
   memberId = next;
 });
+
+export function createDatedHomeResource(date: string) {
+  return createHomeResource(session.request, date);
+}

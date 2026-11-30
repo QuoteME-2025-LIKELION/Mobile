@@ -15,7 +15,10 @@ import { styles } from "./HomeScreen.styles";
 import { useHomeFeed } from "../hooks/useHomeFeed";
 
 // 표시 데이터는 현재 로그인 세션의 서버 응답만 사용한다.
-export function HomeScreen() {
+export function HomeScreen({
+  feedDate,
+  onClose,
+}: { feedDate?: string; onClose?: () => void } = {}) {
   const moderation = useFeedModeration();
   const {
     hasUnreadNotifications,
@@ -39,34 +42,49 @@ export function HomeScreen() {
     closeTags,
     toggleFilter,
     selectGroup,
-  } = useHomeFeed();
+  } = useHomeFeed(feedDate);
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.header} onTouchStart={closeMenus}>
-        <HeaderButton
-          label="아카이브"
-          source={require("@/assets/images/home/archive.svg")}
-          onPress={openArchive}
-        />
-        <View style={styles.headerActions}>
+      {onClose ? (
+        <View style={styles.header}>
           <HeaderButton
-            label={
-              hasUnreadNotifications ? "알림, 읽지 않은 알림 있음" : "알림"
-            }
-            source={
-              hasUnreadNotifications
-                ? require("@/assets/images/home/notification-unread.svg")
-                : require("@/assets/images/home/notification.svg")
-            }
-            onPress={openNotifications}
+            label="이전 화면으로 돌아가기"
+            source={require("@/assets/images/home/return-home.svg")}
+            onPress={onClose}
           />
           <HeaderButton
-            label="메뉴"
-            source={require("@/assets/images/home/menu.svg")}
-            onPress={openDrawer}
+            label="닫기"
+            source={require("@/assets/images/write/close.svg")}
+            onPress={onClose}
           />
         </View>
-      </View>
+      ) : (
+        <View style={styles.header} onTouchStart={closeMenus}>
+          <HeaderButton
+            label="아카이브"
+            source={require("@/assets/images/home/archive.svg")}
+            onPress={openArchive}
+          />
+          <View style={styles.headerActions}>
+            <HeaderButton
+              label={
+                hasUnreadNotifications ? "알림, 읽지 않은 알림 있음" : "알림"
+              }
+              source={
+                hasUnreadNotifications
+                  ? require("@/assets/images/home/notification-unread.svg")
+                  : require("@/assets/images/home/notification.svg")
+              }
+              onPress={openNotifications}
+            />
+            <HeaderButton
+              label="메뉴"
+              source={require("@/assets/images/home/menu.svg")}
+              onPress={openDrawer}
+            />
+          </View>
+        </View>
+      )}
       <ScrollView
         onScrollBeginDrag={closeMenus}
         style={styles.scroll}

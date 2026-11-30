@@ -6,6 +6,7 @@ import type {
   NotificationItem,
 } from "../constants/notificationTypes";
 import { loadNotifications } from "../services/notificationApi";
+import { getNotificationFeedDate } from "../utils/getNotificationFeedDate";
 
 export function useNotifications({
   hasWrittenToday = false,
@@ -76,7 +77,10 @@ export function useNotifications({
     if (item.kind === "tag-request") {
       setToast("태그 요청 확인은 준비 중이에요.");
     } else if (item.category === "TAG") {
-      setToast("해당 날짜의 명언 보기는 준비 중이에요.");
+      const date = getNotificationFeedDate(item.quoteDate);
+      router.push(
+        date ? { pathname: "/notification-feed", params: { date } } : "/home"
+      );
     }
   }
 

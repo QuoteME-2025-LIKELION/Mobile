@@ -46,7 +46,7 @@ globalThis.__homeSnapshot = snapshot;
 const replacements = {
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   react: url(
-    `export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
+    `export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
   ),
   "react-native": url(
     "export const ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
@@ -72,8 +72,11 @@ const replacements = {
   "@/features/home/stores/useHomeData": url(
     "export const useHomeData=()=>globalThis.__homeSnapshot;"
   ),
+  "@/features/home/services/createHomeResource": url(
+    compile(await read("features/home/services/createHomeResource.ts"))
+  ),
   "@/features/home/stores/homeResource": url(
-    "export const homeResource={load:id=>globalThis.__home.loads.push(id)};"
+    "export const homeResource={load:id=>globalThis.__home.loads.push(id)};export const createDatedHomeResource=()=>({load:homeResource.load,reset:()=>{}});"
   ),
   "@/features/moderation/hooks/useFeedModeration": url(
     "export const useFeedModeration=()=>({menu:null,dialog:null,toast:'',openMenu(){},closeMenu(){},closeDialog(){},confirm(){},choose(){},closeToast(){}});"
