@@ -12,6 +12,8 @@ import { useFeedModeration } from "@/features/moderation/hooks/useFeedModeration
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ToastMessage } from "@/components/ToastMessage";
 import { styles } from "./HomeScreen.styles";
+import { QuoteShareImage } from "@/features/quote-share/QuoteShareImage";
+import { useQuoteImageShare } from "@/features/quote-share/useQuoteImageShare";
 import { useHomeFeed } from "../hooks/useHomeFeed";
 
 // 표시 데이터는 현재 로그인 세션의 서버 응답만 사용한다.
@@ -19,6 +21,7 @@ export function HomeScreen({
   feedDate,
   onClose,
 }: { feedDate?: string; onClose?: () => void } = {}) {
+  const share = useQuoteImageShare();
   const moderation = useFeedModeration();
   const {
     hasUnreadNotifications,
@@ -55,6 +58,22 @@ export function HomeScreen({
     openFriendAdd,
     openGroupCreate,
   } = useHomeFeed(feedDate);
+  function shareQuote(quote: {
+    content: string | null;
+    nickname: string;
+    birthYear?: string | null;
+    tags: string[];
+  }) {
+    if (quote.content === null) return;
+    share.open({
+      date,
+      content: quote.content,
+      authorName: quote.nickname,
+      authorBirthYear: quote.birthYear,
+      taggedNames: quote.tags,
+    });
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
       {onClose ? (
@@ -109,6 +128,7 @@ export function HomeScreen({
           {status === "success" ? (
             <TodayQuote
               quote={myQuote}
+              onShare={myQuote ? () => shareQuote(myQuote) : undefined}
               onEditTags={myQuote ? editTags : undefined}
               onBookmark={myQuote ? () => toggleBookmark(myQuote) : undefined}
               bookmarkPending={
@@ -169,6 +189,9 @@ export function HomeScreen({
               <FeedCard
                 key={`${item.content === null ? "member" : "quote"}-${item.id}`}
                 item={item}
+                onShare={
+                  item.content === null ? undefined : () => shareQuote(item)
+                }
                 onBookmark={
                   item.content === null ? undefined : () => toggleBookmark(item)
                 }
@@ -237,10 +260,23 @@ export function HomeScreen({
           onConfirm={requestTag}
         />
       )}
+      {share.quote && (
+        <QuoteShareImage
+          quote={share.quote}
+          onReady={share.share}
+          onError={share.fail}
+        />
+      )}
       <ToastMessage
-        message={actionToast || moderation.toast}
+        message={share.toast || actionToast || moderation.toast}
         errorMessage={status === "error" ? "홈을 불러오지 못했어요." : ""}
-        onClose={actionToast ? clearActionToast : moderation.closeToast}
+        onClose={
+          share.toast
+            ? share.closeToast
+            : actionToast
+              ? clearActionToast
+              : moderation.closeToast
+        }
       />
     </SafeAreaView>
   );

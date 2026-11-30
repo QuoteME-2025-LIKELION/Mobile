@@ -10,11 +10,13 @@ import type { MenuAnchor } from "@/features/moderation/hooks/useFeedModeration";
 export function FeedCard({
   item,
   onMore,
+  onShare,
   onBookmark,
   bookmarkPending,
   onRequestTag,
 }: {
   item: FeedItem;
+  onShare?: () => void;
   onBookmark?: () => void;
   bookmarkPending?: boolean;
   onRequestTag?: () => void;
@@ -122,6 +124,7 @@ export function FeedCard({
             />
             <FeedIcon
               label="공유하기"
+              onPress={onShare}
               source={require("@/assets/images/feed/share.svg")}
             />
           </View>

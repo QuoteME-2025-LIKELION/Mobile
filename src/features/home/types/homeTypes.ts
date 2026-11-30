@@ -1,6 +1,7 @@
 export type FeedItem = {
   id: number;
   memberId?: number;
+  birthYear?: string | null;
   nickname: string;
   introduction?: string;
   profileImage?: string;

@@ -58,6 +58,12 @@ const replacements = {
   "react-native-safe-area-context": url(
     "export const SafeAreaView='SafeAreaView';"
   ),
+  "@/features/quote-share/QuoteShareImage": url(
+    "export const QuoteShareImage='QuoteShareImage';"
+  ),
+  "@/features/quote-share/useQuoteImageShare": url(
+    "export const useQuoteImageShare=()=>({quote:null,toast:'',open:quote=>globalThis.__home.shared=quote});"
+  ),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/QuoteText": url("export const QuoteText='QuoteText';"),
   "@/styles/theme": url(
@@ -307,6 +313,41 @@ test("dated home opens tag editing for its own quote and connects bookmark contr
     });
     await card.props.onBookmark();
     assert.deepEqual(requests, [["/api/quotes/90/bookmark", "POST"]]);
+  } finally {
+    globalThis.__homeSnapshot = snapshot;
+  }
+});
+
+test("home shares the displayed date and quote fields for own and friend cards", () => {
+  const quote = {
+    id: 90,
+    content: "내 명언",
+    nickname: "나",
+    birthYear: "1990",
+    tags: ["친구"],
+  };
+  globalThis.__homeSnapshot = {
+    ...snapshot,
+    data: { ...snapshot.data, myQuote: quote },
+  };
+  try {
+    const { state, render } = harness(HomeScreen, { feedDate: snapshot.date });
+    const tree = all(render());
+    tree.find((node) => node.type === "TodayQuote").props.onShare();
+    assert.deepEqual(state.shared, {
+      date: snapshot.date,
+      content: quote.content,
+      authorName: quote.nickname,
+      authorBirthYear: quote.birthYear,
+      taggedNames: quote.tags,
+    });
+    const [written, unwritten] = tree.filter(
+      (node) => node.type === "FeedCard"
+    );
+    written.props.onShare();
+    assert.equal(state.shared.date, snapshot.date);
+    assert.equal(state.shared.content, items[0].content);
+    assert.equal(unwritten.props.onShare, undefined);
   } finally {
     globalThis.__homeSnapshot = snapshot;
   }

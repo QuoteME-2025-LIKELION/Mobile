@@ -23,6 +23,7 @@ type QuoteList = {
     id: number;
     content: string;
     authorNickname: string;
+    authorBirthYear?: string | null;
     authorIntroduction?: string | null;
     authorProfileImage?: string | null;
     timeAgo?: string;
@@ -118,6 +119,7 @@ export function mapQuoteList(
   const items: FeedItem[] = value.otherQuotes.map((quote) => ({
     id: quote.id,
     nickname: quote.authorNickname,
+    ...(quote.authorBirthYear != null && { birthYear: quote.authorBirthYear }),
     introduction: quote.authorIntroduction ?? undefined,
     profileImage: quote.authorProfileImage ?? undefined,
     content: quote.content,

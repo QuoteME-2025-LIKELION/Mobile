@@ -45,6 +45,13 @@ const base = {
   "react-native-safe-area-context": url(
     "export const SafeAreaView='SafeAreaView',useSafeAreaInsets=()=>({top:24,bottom:16});"
   ),
+  "@/features/quote-share/QuoteShareImage": url(
+    "export const QuoteShareImage='QuoteShareImage';"
+  ),
+  "@/features/quote-share/useQuoteImageShare": url(
+    "export const useQuoteImageShare=()=>({quote:null,toast:'',open:quote=>globalThis.__archive.shared=quote});"
+  ),
+  "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/QuoteText": url(
     "export const QuoteText=({content,...props})=>({type:'QuoteText',props:{...props,children:content}});"

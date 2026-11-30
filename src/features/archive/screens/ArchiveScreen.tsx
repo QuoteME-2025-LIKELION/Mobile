@@ -1,6 +1,10 @@
 import { StatusBar } from "expo-status-bar";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ToastMessage } from "@/components/ToastMessage";
+import { QuoteShareImage } from "@/features/quote-share/QuoteShareImage";
+import { useQuoteImageShare } from "@/features/quote-share/useQuoteImageShare";
+import { archiveDateKey } from "../utils/archiveDate";
 import { AppText } from "@/components/AppText";
 import {
   ArchiveArrow,
@@ -20,6 +24,7 @@ const TABS: { id: ArchiveTab; label: string }[] = [
 ];
 
 export function ArchiveScreen() {
+  const share = useQuoteImageShare();
   const {
     insets,
     selection,
@@ -90,6 +95,15 @@ export function ArchiveScreen() {
               <ArchiveQuoteCard
                 key={quote.id}
                 quote={quote}
+                onShare={() =>
+                  share.open({
+                    date: quote.createdAt ?? archiveDateKey(selection.date),
+                    content: quote.content,
+                    authorName: quote.nickname,
+                    authorBirthYear: quote.birthYear,
+                    taggedNames: quote.tags,
+                  })
+                }
                 showOriginalContent={tab === "mine"}
               />
             ))
@@ -98,6 +112,14 @@ export function ArchiveScreen() {
           )}
         </View>
       </ScrollView>
+      {share.quote && (
+        <QuoteShareImage
+          quote={share.quote}
+          onReady={share.share}
+          onError={share.fail}
+        />
+      )}
+      <ToastMessage message={share.toast} onClose={share.closeToast} />
       <ArchiveMonthPicker
         visible={pickerOpen}
         month={selection.month}

@@ -7,9 +7,11 @@ import { styles } from "./ArchiveQuoteCard.styles";
 
 export function ArchiveQuoteCard({
   quote,
+  onShare,
   showOriginalContent = false,
 }: {
   quote: ArchiveQuote;
+  onShare?: () => void;
   showOriginalContent?: boolean;
 }) {
   return (
@@ -59,10 +61,11 @@ export function ArchiveQuoteCard({
             />
           </Pressable>
           <Pressable
-            disabled
+            disabled={!onShare}
+            onPress={onShare}
             accessibilityRole="button"
             accessibilityLabel="공유하기"
-            accessibilityState={{ disabled: true }}
+            accessibilityState={{ disabled: !onShare }}
             hitSlop={8}
           >
             <Image
