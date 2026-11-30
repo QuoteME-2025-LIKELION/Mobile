@@ -9,11 +9,8 @@ import {
   isFutureArchiveDate,
   isFutureArchiveMonth,
 } from "../utils/archiveDate";
-import {
-  getDateArchiveFixtures,
-  getMonthlyArchiveFixtures,
-  type ArchiveTab,
-} from "../fixtures/archiveFixtures";
+import type { ArchiveTab } from "../services/archiveApi";
+import { useArchiveQuotes } from "./useArchiveQuotes";
 
 export function useArchive() {
   const insets = useSafeAreaInsets();
@@ -24,13 +21,11 @@ export function useArchive() {
       date: today,
     };
   });
+  const [targetDate, setTargetDate] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tab, setTab] = useState<ArchiveTab>("all");
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const quotes =
-    tab === "all"
-      ? getDateArchiveFixtures(selection.date)
-      : getMonthlyArchiveFixtures(selection.month, tab);
+  const archive = useArchiveQuotes(tab, selection);
   const emptyMessage =
     tab === "all"
       ? "이날 작성된 명언이 없어요"
@@ -96,13 +91,27 @@ export function useArchive() {
     setTab(id);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
+  const closeDateNavigation = () => setTargetDate("");
+  const confirmDateNavigation = () => {
+    if (!targetDate) return;
+    closeDateNavigation();
+    router.push({
+      pathname: "/notification-feed",
+      params: { date: targetDate },
+    });
+  };
+
   return {
     insets,
+    targetDate,
+    openDateNavigation: setTargetDate,
+    closeDateNavigation,
+    confirmDateNavigation,
     selection,
     pickerOpen,
     tab,
     scrollRef,
-    quotes,
+    ...archive,
     emptyMessage,
     moveMonth,
     selectDate,
