@@ -5,16 +5,15 @@ import { AppText } from "@/components/AppText";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useNotices } from "../hooks/useNotices";
 import { styles } from "./NoticesScreen.styles";
+function formatNoticeDate(date: string | null) {
+  return date ? date.slice(0, 10).replaceAll("-", ".") : "";
+}
+
 export function NoticesScreen() {
   const notices = useNotices();
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
-      <ScreenHeader
-        title="공지사항"
-        light
-        onBack={notices.goBack}
-        onTitleLongPress={__DEV__ ? notices.nextScenario : undefined}
-      />
+      <ScreenHeader title="공지사항" light onBack={notices.goBack} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {notices.loading ? (
           <AppText accessibilityRole="progressbar" style={styles.loading}>
@@ -37,7 +36,7 @@ export function NoticesScreen() {
                         {item.title}
                       </AppText>
                       <AppText style={styles.importantDate}>
-                        {item.date}
+                        {formatNoticeDate(item.createDate)}
                       </AppText>
                     </View>
                   ))
@@ -57,9 +56,11 @@ export function NoticesScreen() {
                   notices.news.map((item) => (
                     <View key={item.id} style={styles.newsItem}>
                       <AppText style={styles.newsTitle}>{item.title}</AppText>
-                      <AppText style={styles.newsDate}>{item.date}</AppText>
+                      <AppText style={styles.newsDate}>
+                        {formatNoticeDate(item.createDate)}
+                      </AppText>
                       <AppText style={styles.newsContent}>
-                        {item.content}
+                        {item.content ?? "공지 내용을 확인해 주세요."}
                       </AppText>
                     </View>
                   ))
