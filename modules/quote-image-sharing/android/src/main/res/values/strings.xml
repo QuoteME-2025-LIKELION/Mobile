@@ -1,0 +1,6 @@
+<resources>
+    <string name="quote_image_save">이미지 저장</string>
+    <string name="quote_image_saved">갤러리에 저장했어요.</string>
+    <string name="quote_image_save_failed">이미지를 저장하지 못했어요.</string>
+    <string name="quote_image_save_permission">저장 공간 접근 권한이 필요해요.</string>
+</resources>

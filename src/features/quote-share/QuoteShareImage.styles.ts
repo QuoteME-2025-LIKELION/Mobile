@@ -1,6 +1,11 @@
 import { StyleSheet } from "react-native";
 import { colors, fonts, withOpacity } from "@/styles/theme";
 
+const IMAGE_WIDTH = 360;
+const CREDIT_INSET = 21;
+export const CREDIT_WIDTH = IMAGE_WIDTH - CREDIT_INSET * 2;
+export const CREDIT_GAP = 16;
+
 const muted = withOpacity(colors.white, 0.75);
 
 export const styles = StyleSheet.create({
@@ -8,7 +13,7 @@ export const styles = StyleSheet.create({
     position: "absolute",
     left: -10000,
     top: 0,
-    width: 360,
+    width: IMAGE_WIDTH,
     height: 450,
     backgroundColor: colors.primary,
   },
@@ -66,18 +71,25 @@ export const styles = StyleSheet.create({
   credit: {
     position: "absolute",
     top: 331,
-    left: 21,
-    right: 21,
+    left: CREDIT_INSET,
+    right: CREDIT_INSET,
     bottom: 38,
     borderTopWidth: 1,
     borderColor: muted,
     paddingTop: 15,
+    gap: 4,
+  },
+  creditRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    alignContent: "flex-start",
     alignItems: "flex-start",
-    columnGap: 16,
-    rowGap: 4,
+    gap: CREDIT_GAP,
+  },
+  creditMeasure: {
+    position: "absolute",
+    left: CREDIT_INSET,
+    top: 331,
+    width: CREDIT_WIDTH,
+    opacity: 0,
   },
   author: {
     maxWidth: "100%",
@@ -88,13 +100,13 @@ export const styles = StyleSheet.create({
   },
   tags: {
     maxWidth: "100%",
-    marginLeft: "auto",
     textAlign: "right",
     fontFamily: fonts.quote,
     fontSize: 11,
     lineHeight: 15,
     color: muted,
   },
+  tagsInRow: { flex: 1, minWidth: 0 },
   brand: {
     position: "absolute",
     top: 418,

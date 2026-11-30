@@ -1,8 +1,8 @@
 import { Image } from "expo-image";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, type TextLayoutEvent } from "react-native";
 import type { QuoteShareData } from "./useQuoteImageShare";
-import { styles } from "./QuoteShareImage.styles";
+import { CREDIT_GAP, CREDIT_WIDTH, styles } from "./QuoteShareImage.styles";
 
 const months = [
   "jan",
@@ -28,6 +28,11 @@ const weekdays = [
   "토요일",
 ];
 
+function singleLineWidth(event: TextLayoutEvent) {
+  const lines = event.nativeEvent.lines;
+  return lines.length === 1 ? Math.ceil(lines[0].width) + 2 : Infinity;
+}
+
 export function QuoteShareImage({
   quote,
   onReady,
@@ -41,18 +46,37 @@ export function QuoteShareImage({
   const started = useRef(false);
   const [laidOut, setLaidOut] = useState(false);
   const [imageReady, setImageReady] = useState(false);
+  const [creditReady, setCreditReady] = useState(false);
+  const [authorWidth, setAuthorWidth] = useState<number>();
+  const [tagsWidth, setTagsWidth] = useState<number>();
   const date = new Date(`${quote.date.slice(0, 10)}T12:00:00`);
   const year = String(quote.authorBirthYear ?? "");
+  const validYear =
+    /^[0-9]{4}$/.test(year) &&
+    Number(year) >= 1900 &&
+    Number(year) <= new Date().getFullYear();
+  const author = validYear
+    ? `${quote.authorName} (${year}~)`
+    : quote.authorName;
+  const tags =
+    quote.taggedNames.length > 0 ? `with ${quote.taggedNames.join(", ")}` : "";
+  const measuring =
+    Boolean(tags) && (authorWidth === undefined || tagsWidth === undefined);
+  const sameRow =
+    Boolean(tags) &&
+    authorWidth !== undefined &&
+    tagsWidth !== undefined &&
+    authorWidth + CREDIT_GAP + tagsWidth <= CREDIT_WIDTH;
 
   useEffect(() => {
-    if (!laidOut || !imageReady || started.current) return;
+    if (!laidOut || !imageReady || !creditReady || started.current) return;
     const frame = requestAnimationFrame(() => {
       if (!target.current || started.current) return;
       started.current = true;
       onReady(target.current);
     });
     return () => cancelAnimationFrame(frame);
-  }, [imageReady, laidOut, onReady]);
+  }, [creditReady, imageReady, laidOut, onReady]);
 
   return (
     <View
@@ -95,26 +119,48 @@ export function QuoteShareImage({
           {quote.content.replace(/\s+/gu, " ").trim()}
         </Text>
       </View>
-      <View style={styles.credit}>
-        <Text allowFontScaling={false} numberOfLines={2} style={styles.author}>
-          {quote.authorName}
-          {/^[0-9]{4}$/.test(year) &&
-          Number(year) >= 1900 &&
-          Number(year) <= new Date().getFullYear()
-            ? ` (${year}~)`
-            : ""}
-        </Text>
-        {quote.taggedNames.length > 0 && (
+      {measuring ? (
+        <View key="measure-credit" style={styles.creditMeasure}>
           <Text
             allowFontScaling={false}
-            numberOfLines={3}
-            adjustsFontSizeToFit
-            style={styles.tags}
+            style={styles.author}
+            onTextLayout={(event) => setAuthorWidth(singleLineWidth(event))}
           >
-            {`with ${quote.taggedNames.join(", ")}`}
+            {author}
           </Text>
-        )}
-      </View>
+          <Text
+            allowFontScaling={false}
+            style={styles.tags}
+            onTextLayout={(event) => setTagsWidth(singleLineWidth(event))}
+          >
+            {tags}
+          </Text>
+        </View>
+      ) : (
+        <View
+          key="credit"
+          style={[styles.credit, sameRow && styles.creditRow]}
+          onLayout={() => setCreditReady(true)}
+        >
+          <Text
+            allowFontScaling={false}
+            numberOfLines={sameRow ? 1 : 2}
+            style={[styles.author, sameRow && { width: authorWidth }]}
+          >
+            {author}
+          </Text>
+          {tags && (
+            <Text
+              allowFontScaling={false}
+              numberOfLines={sameRow ? 1 : 3}
+              adjustsFontSizeToFit={!sameRow}
+              style={[styles.tags, sameRow && styles.tagsInRow]}
+            >
+              {tags}
+            </Text>
+          )}
+        </View>
+      )}
       <Text allowFontScaling={false} style={styles.brand}>
         QuoteMe
       </Text>
