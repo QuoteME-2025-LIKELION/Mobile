@@ -14,6 +14,7 @@ type Settings = Record<
 };
 
 const path = "/api/notifications/settings";
+const checkingMessage = "알림 설정 저장 결과를 확인 중이에요.";
 
 function parseReminderTime(value: string | null): ReminderTime {
   const [hour, minute] = (value ?? "10:00").split(":").map(Number);
@@ -46,23 +47,44 @@ export function useNotificationSettings() {
   const [draftTime, setDraftTime] = useState<ReminderTime | null>(null);
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const request = useRef<AbortController | null>(null);
   const pending = useRef(false);
+  const needsSync = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
     request.current = controller;
-    void session.request<Settings>(path, { signal: controller.signal }).then(
-      (data) => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      try {
+        const data = await session.request<Settings>(path, {
+          signal: controller.signal,
+        });
         if (controller.signal.aborted) return;
         setSettings(data);
         setAllEnabled((previous) => getMasterState(data, previous));
-      },
-      () => {
-        if (!controller.signal.aborted) setError(true);
+        setError(false);
+        if (needsSync.current)
+          setToast((previous) =>
+            previous === checkingMessage ? "" : previous
+          );
+        needsSync.current = false;
+        setUncertain(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        if (needsSync.current) {
+          retryTimer = setTimeout(() => void load(), 5000);
+        } else {
+          setError(true);
+        }
       }
-    );
-    return () => controller.abort();
+    };
+    void load();
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+    };
   }, [attempt]);
 
   async function save(
@@ -71,7 +93,14 @@ export function useNotificationSettings() {
     master = allEnabled
   ) {
     const signal = request.current?.signal;
-    if (!settings || pending.current || !signal || signal.aborted) return false;
+    if (
+      !settings ||
+      pending.current ||
+      needsSync.current ||
+      !signal ||
+      signal.aborted
+    )
+      return false;
     pending.current = true;
     setSaving(true);
     setSettings(next);
@@ -94,7 +123,10 @@ export function useNotificationSettings() {
       if (!signal.aborted) {
         setSettings(settings);
         setAllEnabled(allEnabled);
-        setToast("알림 설정 저장에 실패했습니다.");
+        needsSync.current = true;
+        setUncertain(true);
+        setToast(checkingMessage);
+        setAttempt((value) => value + 1);
       }
       return false;
     } finally {
@@ -108,6 +140,7 @@ export function useNotificationSettings() {
     settings,
     error,
     saving,
+    uncertain,
     reminderTime: parseReminderTime(settings?.quoteReminderTime ?? null),
     draftTime,
     toast,
@@ -116,7 +149,7 @@ export function useNotificationSettings() {
       setAttempt((value) => value + 1);
     },
     toggleAll: () => {
-      if (!settings || pending.current) return;
+      if (!settings || pending.current || needsSync.current) return;
       const enabled = !allEnabled;
       return save(
         {
@@ -136,6 +169,7 @@ export function useNotificationSettings() {
       if (
         !settings ||
         pending.current ||
+        needsSync.current ||
         (!allEnabled && key !== "marketingEnabled")
       )
         return;
@@ -146,14 +180,15 @@ export function useNotificationSettings() {
       return save({ ...settings, [key]: !settings[key] });
     },
     updateTime: (value: Partial<ReminderTime>) => {
-      if (!pending.current)
+      if (!pending.current && !needsSync.current)
         setDraftTime((current) => current && { ...current, ...value });
     },
     cancelPicker: () => {
       if (!pending.current) setDraftTime(null);
     },
     finishPicker: async () => {
-      if (!settings || !draftTime || pending.current) return;
+      if (!settings || !draftTime || pending.current || needsSync.current)
+        return;
       const hour =
         (draftTime.hour % 12) + (draftTime.meridiem === "오후" ? 12 : 0);
       const quoteReminderTime = [hour, draftTime.minute]

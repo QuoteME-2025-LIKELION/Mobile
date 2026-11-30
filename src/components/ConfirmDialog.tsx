@@ -74,6 +74,11 @@ export function ConfirmDialog({
     if (!busy) dismiss(onClose);
   };
   const disabled = confirmDisabled || busy;
+  const confirm = () => {
+    if (closing.current) return;
+    if (keepOpenOnConfirm) onConfirm();
+    else dismiss(onConfirm);
+  };
   return (
     <Modal
       transparent
@@ -134,13 +139,7 @@ export function ConfirmDialog({
                 accessibilityRole="button"
                 disabled={disabled}
                 accessibilityState={{ disabled, busy }}
-                onPress={
-                  disabled
-                    ? undefined
-                    : keepOpenOnConfirm
-                      ? onConfirm
-                      : () => dismiss(onConfirm)
-                }
+                onPress={disabled ? undefined : confirm}
                 style={styles.button}
               >
                 <AppText

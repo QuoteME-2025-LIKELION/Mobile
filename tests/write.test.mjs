@@ -1053,4 +1053,12 @@ test("async confirmation stays visible and blocks dismissal while a request is p
   pending.props.onRequestClose();
   assert.equal(closed, 0);
   assert.equal(globalThis.__dialogAnimations.length, 0);
+
+  const closing = harness(ConfirmDialog, props).render();
+  closing.props.onRequestClose();
+  confirmButton(closing, "요청하기").props.onPress();
+  assert.equal(confirmed, 1);
+  assert.equal(globalThis.__dialogAnimations.length, 1);
+  globalThis.__dialogAnimations[0].finish();
+  assert.equal(closed, 1);
 });

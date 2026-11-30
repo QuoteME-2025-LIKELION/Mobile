@@ -12,6 +12,7 @@ import { useNotificationSettings } from "../hooks/useNotificationSettings";
 import { styles } from "./NotificationSettingsScreen.styles";
 export function NotificationSettingsScreen() {
   const form = useNotificationSettings();
+  const locked = form.saving || form.uncertain;
   return (
     <SafeAreaView style={styles.screen}>
       <ScreenHeader title="알림 설정" onBack={form.goBack} />
@@ -35,22 +36,21 @@ export function NotificationSettingsScreen() {
             accessibilityLabel="전체 알림 허용"
             accessibilityState={{
               checked: form.allEnabled,
-              disabled: form.saving,
+              disabled: locked,
             }}
-            disabled={form.saving}
+            disabled={locked}
             onPress={form.toggleAll}
             style={styles.master}
           >
             <AppText style={styles.title}>전체 알림 허용</AppText>
             <AppText style={[styles.value, form.allEnabled && styles.active]}>
-              {form.allEnabled ? "On" : "Off"}
+              {form.uncertain ? "확인 중…" : form.allEnabled ? "On" : "Off"}
             </AppText>
           </Pressable>
           {NOTIFICATION_ITEMS.map((item) => {
             const active = form.settings?.[item.key];
             const disabled =
-              form.saving ||
-              (!form.allEnabled && item.key !== "marketingEnabled");
+              locked || (!form.allEnabled && item.key !== "marketingEnabled");
             return (
               <Pressable
                 key={item.key}
@@ -101,7 +101,8 @@ export function NotificationSettingsScreen() {
       {form.draftTime && (
         <ReminderTimePicker
           time={form.draftTime}
-          saving={form.saving}
+          saving={locked}
+          doneLabel={form.uncertain ? "확인 중…" : undefined}
           toast={form.toast}
           onCloseToast={form.closeToast}
           onChange={form.updateTime}

@@ -12,6 +12,7 @@ import { styles } from "./ReminderTimePicker.styles";
 export function ReminderTimePicker({
   time,
   saving = false,
+  doneLabel = "완료",
   toast,
   onCloseToast,
   onChange,
@@ -20,6 +21,7 @@ export function ReminderTimePicker({
 }: {
   time: ReminderTime;
   saving?: boolean;
+  doneLabel?: string;
   toast?: string;
   onCloseToast?: () => void;
   onChange: (value: Partial<ReminderTime>) => void;
@@ -89,7 +91,7 @@ export function ReminderTimePicker({
               onPress={onDone}
               style={styles.done}
             >
-              <AppText style={styles.doneText}>완료</AppText>
+              <AppText style={styles.doneText}>{doneLabel}</AppText>
             </Pressable>
           </ScrollView>
           {toast && <ToastMessage message={toast} onClose={onCloseToast} />}

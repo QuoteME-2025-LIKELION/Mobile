@@ -2,7 +2,7 @@ import type { ComponentRef } from "react";
 import { Platform, type View } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
-import { captureRef, releaseCapture } from "react-native-view-shot";
+import { captureRef } from "react-native-view-shot";
 
 export const supportsQuoteImageSharing = true;
 
@@ -23,11 +23,7 @@ export async function shareQuoteImage(view: ComponentRef<typeof View>) {
     height: 1350,
     fileName: "QuoteMe",
   });
-  try {
-    if (androidSharing) await androidSharing.shareAsync(file);
-    else await shareAsync(file, { mimeType: "image/png", UTI: "public.png" });
-  } finally {
-    // 공유 대상 앱이 파일을 열 시간을 준 뒤 임시 파일을 지운다.
-    setTimeout(() => releaseCapture(file), 60_000);
-  }
+  // 받는 앱의 읽기 완료를 알 수 없으므로 임시 파일은 OS 캐시에 남긴다.
+  if (androidSharing) await androidSharing.shareAsync(file);
+  else await shareAsync(file, { mimeType: "image/png", UTI: "public.png" });
 }

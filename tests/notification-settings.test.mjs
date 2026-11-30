@@ -82,12 +82,14 @@ test("reminder cancel preserves server time and Done saves midnight", async () =
   assert.equal(render().draftTime, null);
 });
 
-test("failed writes restore the current settings and ignore duplicate submissions", async () => {
+test("a lost write response remains uncertain until server settings are read again", async () => {
   const { h, render } = await loaded();
   const writes = [];
+  const reads = [];
   h.request = (_path, options) =>
-    new Promise((_resolve, reject) => {
-      writes.push({ ...options, reject });
+    new Promise((resolve, reject) => {
+      if (options.method === "PUT") writes.push({ ...options, reject });
+      else reads.push(resolve);
     });
   const save = render().toggleAll();
   await render().toggleAll();
@@ -96,10 +98,18 @@ test("failed writes restore the current settings and ignore duplicate submission
   writes[0].reject(new Error("offline"));
   await save;
   assert.equal(render().allEnabled, true);
+  assert.equal(render().uncertain, true);
   assert.deepEqual(render().settings, serverSettings);
-  assert.equal(render().toast, "알림 설정 저장에 실패했습니다.");
+  assert.equal(render().toast, "알림 설정 저장 결과를 확인 중이에요.");
+  await render().toggleAll();
+  assert.equal(writes.length, 1);
+  assert.equal(reads.length, 1);
+  reads[0](writes[0].body);
+  await settle();
+  assert.equal(render().uncertain, false);
+  assert.equal(render().allEnabled, false);
+  assert.deepEqual(render().settings, writes[0].body);
 });
-
 test("screen enables marketing when the other categories are off", async () => {
   const { render } = await loaded(NotificationSettingsScreen);
   const find = (label) =>
