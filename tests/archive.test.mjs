@@ -25,10 +25,10 @@ const themeUrl = url(
   )
 );
 const nativeUrl = url(
-  "export const Pressable='Pressable',View='View',ScrollView='ScrollView',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}};"
+  "export const Pressable='Pressable',View='View',ScrollView='ScrollView',RefreshControl='RefreshControl',ActivityIndicator='ActivityIndicator',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}};"
 );
 const reactUrl = url(
-  `export const useRef=initial=>({current:initial});export const useState=initial=>{const h=globalThis.__archive;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};`
+  `export const useCallback=(fn,deps)=>({fn,deps});export const useRef=initial=>{const h=globalThis.__archive;const i=h.next++;return h.values[i]??=( {current:initial} );};export const useState=initial=>{const h=globalThis.__archive;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};`
 );
 const quoteLayoutUrl = url(compile(await read("utils/quoteLayout.ts")));
 const { getQuoteMarkPositions } = await import(quoteLayoutUrl);
@@ -40,7 +40,7 @@ const base = {
   "expo-image": url("export const Image='Image';"),
   "expo-status-bar": url("export const StatusBar='StatusBar';"),
   "expo-router": url(
-    "export const router={canGoBack:()=>globalThis.__archive.canGoBack,back:()=>globalThis.__archive.back++,replace:p=>globalThis.__archive.replaced=p};"
+    "export const router={canGoBack:()=>globalThis.__archive.canGoBack,back:()=>globalThis.__archive.back++,replace:p=>globalThis.__archive.replaced=p,push:p=>globalThis.__archive.pushed=p};export const useFocusEffect=effect=>{const h=globalThis.__archive;if(JSON.stringify(effect.deps)===h.focusDeps)return;h.cleanup?.();h.focusDeps=JSON.stringify(effect.deps);h.cleanup=effect.fn();};"
   ),
   "react-native-safe-area-context": url(
     "export const SafeAreaView='SafeAreaView',useSafeAreaInsets=()=>({top:24,bottom:16});"
@@ -51,6 +51,12 @@ const base = {
   "@/features/quote-share/useQuoteImageShare": url(
     "export const useQuoteImageShare=()=>({available:true,quote:null,toast:'',open:quote=>globalThis.__archive.shared=quote});"
   ),
+  "@/components/ConfirmDialog": url(
+    "export const ConfirmDialog='ConfirmDialog';"
+  ),
+  "@/features/auth/services/session": url(
+    "export const session={request:(...args)=>globalThis.__archive.request(...args)};"
+  ),
   "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/QuoteText": url(
@@ -59,8 +65,8 @@ const base = {
   "@/styles/theme": themeUrl,
   "@/features/archive/utils/archiveDate": dateUrl,
 };
-async function moduleUrl(file, extra = {}) {
-  let code = compile(await read(file)).replace(
+async function moduleUrl(file, extra = {}, options) {
+  let code = compile(await read(file, options)).replace(
     /require\(['"][^'"]+['"]\)/g,
     "1"
   );
@@ -70,13 +76,39 @@ async function moduleUrl(file, extra = {}) {
       .replaceAll(`from "${from}"`, `from "${to}"`);
   return url(code);
 }
-const dataUrl = await moduleUrl("features/archive/fixtures/archiveFixtures.ts");
 const cardUrl = await moduleUrl(
   "features/archive/components/ArchiveQuoteCard.tsx"
 );
-const { getDateArchiveFixtures, getMonthlyArchiveFixtures } = await import(
-  dataUrl
-);
+const apiUrl = await moduleUrl("features/archive/services/archiveApi.ts");
+const { getArchivePath, getArchiveQuotes } = await import(apiUrl);
+const sample = {
+  id: 42,
+  content: "오늘은 미루던 일을 조금 시작했어",
+  originalContent: "원문 예시",
+  nickname: "듀가나다",
+  birthYear: 2000,
+  tags: ["듀랄라"],
+  taggedNicknames: ["듀듀"],
+  createdAt: "2026-11-11",
+  isBookmarked: false,
+};
+const dataUrl = url(`
+  const sample = ${JSON.stringify(sample)};
+  export function useArchiveQuotes(tab, { date, month }) {
+    const h = globalThis.__archive;
+    const quotes =
+      tab === "all" && date.getDate() === 11 ? [sample]
+      : tab === "mine" && month.getMonth() === 10 ? [sample]
+      : tab === "bookmarks" && month.getMonth() === 9
+        ? [{ ...sample, nickname: "라라진", content: "북마크 예시", createdAt: "2026-10-11", isBookmarked: true }]
+        : [];
+    return {
+      quotes, loaded: true, refreshing: false, bookmarkPendingIds: [],
+      refresh: () => h.refreshed = true,
+      toggleBookmark: quote => h.bookmarked = quote.id,
+    };
+  }
+`);
 const { ArchiveQuoteCard } = await import(cardUrl);
 const { ArchiveCalendar, ArchiveMonthPicker } = await import(
   await moduleUrl("features/archive/components/ArchiveCalendar.tsx")
@@ -85,11 +117,15 @@ const controlsUrl = url(
   "export const ArchiveCalendar='ArchiveCalendar',ArchiveMonthPicker='ArchiveMonthPicker',ArchiveMonthBar='ArchiveMonthBar',ArchiveArrow='ArchiveArrow';"
 );
 const { ArchiveScreen } = await import(
-  await moduleUrl("features/archive/screens/ArchiveScreen.tsx", {
-    "@/features/archive/components/ArchiveCalendar": controlsUrl,
-    "@/features/archive/fixtures/archiveFixtures": dataUrl,
-    "@/features/archive/components/ArchiveQuoteCard": cardUrl,
-  })
+  await moduleUrl(
+    "features/archive/screens/ArchiveScreen.tsx",
+    {
+      "@/features/archive/components/ArchiveCalendar": controlsUrl,
+      "@/features/archive/hooks/useArchiveQuotes": dataUrl,
+      "@/features/archive/components/ArchiveQuoteCard": cardUrl,
+    },
+    { external: ["features/archive/hooks/useArchiveQuotes.ts"] }
+  )
 );
 const nodes = (tree) =>
   !tree || typeof tree !== "object"
@@ -286,8 +322,32 @@ test("archive screen coordinates date/month/year selection, empty states and bac
       nodes(tree).filter(
         (n) => n.type === "Pressable" && n.props.accessibilityLabel === "북마크"
       ).length,
-      3
+      1
     );
+    control(tree, "ScrollView").props.refreshControl.props.onRefresh();
+    assert.equal(h.refreshed, true);
+    nodes(tree)
+      .find((n) => n.props.accessibilityLabel === "북마크")
+      .props.onPress();
+    assert.equal(h.bookmarked, sample.id);
+    nodes(tree)
+      .find((n) => n.props.accessibilityLabel === "공유하기")
+      .props.onPress();
+    assert.deepEqual(h.shared.taggedNames, sample.taggedNicknames);
+    nodes(tree)
+      .find(
+        (n) =>
+          n.props.accessibilityRole === "button" &&
+          text(n).includes(sample.content)
+      )
+      .props.onPress();
+    tree = render();
+    assert.equal(control(tree, "ConfirmDialog").props.visible, true);
+    control(tree, "ConfirmDialog").props.onConfirm();
+    assert.deepEqual(h.pushed, {
+      pathname: "/notification-feed",
+      params: { date: sample.createdAt },
+    });
     control(tree, "ArchiveCalendar").props.onMoveMonth(1);
     tree = render();
     assert.equal(control(tree, "ArchiveCalendar").props.month.getMonth(), 10);
@@ -338,16 +398,26 @@ test("archive screen coordinates date/month/year selection, empty states and bac
     assert.ok(tabs[0].props.accessibilityState.selected);
   }));
 
-test("archive fixture and cards keep tag/author data while bookmark/share remain disconnected", () => {
-  assert.equal(getDateArchiveFixtures(new Date(2026, 9, 7), today).length, 3);
-  assert.equal(getDateArchiveFixtures(new Date(2026, 9, 8), today).length, 0);
-  const quote = getDateArchiveFixtures(today, today)[0];
-  const tree = ArchiveQuoteCard({ quote });
+test("archive cards display author and tags and wire the bookmark action", () => {
+  let bookmarked = false;
+  const tree = ArchiveQuoteCard({
+    quote: sample,
+    onBookmark: () => {
+      bookmarked = true;
+    },
+  });
   assert.match(text(tree), /듀가나다 \(2000~\)/);
   assert.match(text(tree), /듀랄라/);
-  const buttons = nodes(tree).filter((n) => n.type === "Pressable");
-  assert.equal(buttons.length, 2);
-  assert.ok(buttons.every((n) => n.props.disabled && !n.props.onPress));
+  const button = nodes(tree).find(
+    (n) => n.props.accessibilityLabel === "북마크"
+  );
+  assert.equal(button.props.disabled, false);
+  button.props.onPress();
+  assert.equal(bookmarked, true);
+  assert.doesNotMatch(
+    text(ArchiveQuoteCard({ quote: { ...sample, birthYear: null } })),
+    /null/
+  );
 });
 
 const { QuoteText } = await import(await moduleUrl("components/QuoteText.tsx"));
@@ -434,85 +504,137 @@ test("quote positions follow measured text inside maximum body width for center 
   });
 });
 
-test("monthly preview lists filter by month, sort newest first, and keep current-day records in range", () => {
-  for (const tab of ["mine", "bookmarks"]) {
-    const current = getMonthlyArchiveFixtures(
-      new Date(2026, 10, 1),
-      tab,
-      today
-    );
-    assert.equal(current.length, 2);
-    assert.ok(
-      current.every(
-        (q) => q.createdAt.startsWith("2026-11-") && q.createdAt <= "2026-11-11"
-      )
-    );
-    assert.ok(current[0].createdAt >= current[1].createdAt);
-    assert.ok(
-      getMonthlyArchiveFixtures(new Date(2026, 9, 1), tab, today).every((q) =>
-        q.createdAt.startsWith("2026-10-")
-      )
-    );
-    assert.deepEqual(
-      getMonthlyArchiveFixtures(new Date(2026, 8, 1), tab, today),
-      []
-    );
-    assert.deepEqual(
-      getMonthlyArchiveFixtures(new Date(2026, 11, 1), tab, today),
-      []
-    );
-  }
+test("archive selects the three API paths and maps the server quote fields", async () => {
+  const selected = new Date(2026, 10, 11);
   assert.equal(
-    getMonthlyArchiveFixtures(
-      new Date(2026, 10, 1),
-      "mine",
-      new Date(2026, 10, 1)
-    ).length,
-    1
+    getArchivePath("all", selected, "2026-11"),
+    "/api/archives?date=2026-11-11"
   );
-  const previousYear = getMonthlyArchiveFixtures(
-    new Date(2025, 11, 1),
-    "mine",
-    new Date(2026, 0, 2)
+  assert.equal(getArchivePath("mine", selected, "2026-11"), "/api/archives/me");
+  assert.equal(
+    getArchivePath("bookmarks", selected, "2026-11"),
+    "/api/archives/bookmarks?month=2026-11"
   );
-  assert.equal(previousYear.length, 2);
-  assert.ok(previousYear.every((q) => q.createdAt.startsWith("2025-12-")));
-  assert.ok(
-    getMonthlyArchiveFixtures(new Date(2026, 10, 1), "mine", today).every(
-      (q) => q.nickname === "듀가나다"
-    )
-  );
-  assert.ok(
-    getMonthlyArchiveFixtures(new Date(2026, 10, 1), "bookmarks", today).every(
-      (q) => q.isBookmarked
-    )
-  );
+  const { signal } = new AbortController();
+  globalThis.__archive = {
+    request: async (path, options) => {
+      assert.equal(path, "/api/archives/me");
+      assert.equal(options.signal, signal);
+      return [
+        {
+          id: sample.id,
+          content: sample.content,
+          originalContent: sample.originalContent,
+          authorName: sample.nickname,
+          authorBirthYear: sample.birthYear,
+          taggedMemberNames: sample.tags,
+          tags: [{ nickname: sample.taggedNicknames[0] }],
+          createDate: "2026-11-11T00:15:00",
+          isBookmarked: false,
+        },
+      ];
+    },
+  };
+  assert.deepEqual(await getArchiveQuotes("/api/archives/me", signal), [
+    sample,
+  ]);
+  globalThis.__archive.request = async () => {
+    throw new Error("offline");
+  };
+  await assert.rejects(getArchiveQuotes("/api/archives/me", signal), /offline/);
 });
 
-test("AI original appears only in my-quotes presentation and non-AI cards do not show it", () => {
-  const ai = getMonthlyArchiveFixtures(new Date(2026, 10, 1), "mine", today)[0];
+test("archive refresh retains rows, ignores stale responses and removes a deleted bookmark", async () => {
+  const { useArchiveQuotes } = await import(
+    await moduleUrl("features/archive/hooks/useArchiveQuotes.ts", {
+      "@/features/archive/services/archiveApi": apiUrl,
+    })
+  );
+  const pending = [];
+  const h = {
+    next: 0,
+    values: [],
+    request: (path, options) =>
+      new Promise((resolve, reject) =>
+        pending.push({ path, options, resolve, reject })
+      ),
+  };
+  globalThis.__archive = h;
+  const row = {
+    id: sample.id,
+    content: sample.content,
+    originalContent: null,
+    authorName: sample.nickname,
+    authorBirthYear: null,
+    taggedMemberNames: [],
+    tags: [],
+    createDate: sample.createdAt,
+    isBookmarked: true,
+  };
+  const render = (tab, month = 10) => {
+    h.next = 0;
+    return useArchiveQuotes(tab, {
+      date: new Date(2026, month, 11),
+      month: new Date(2026, month, 1),
+    });
+  };
+  const settle = () => new Promise(setImmediate);
+  assert.equal(render("mine").loading, true);
+  pending.shift().resolve([row, { ...row, id: 43, createDate: "2026-10-11" }]);
+  await settle();
+  assert.deepEqual(
+    render("mine").quotes.map(({ id }) => id),
+    [42]
+  );
+  render("mine").refresh();
+  const refreshing = render("mine");
+  assert.equal(refreshing.refreshing, true);
+  assert.equal(refreshing.quotes.length, 1);
+  pending.shift().reject(new Error("offline"));
+  await settle();
+  assert.equal(render("mine").quotes.length, 1);
+  assert.equal(render("mine").refreshing, false);
+  assert.match(render("mine").toast, /아카이브 정보/);
+
+  render("all");
+  const stale = pending.shift();
+  render("bookmarks");
+  assert.equal(stale.options.signal.aborted, true);
+  pending.shift().resolve([row]);
+  stale.resolve([{ ...row, id: 99 }]);
+  await settle();
+  const bookmarked = render("bookmarks");
+  assert.deepEqual(
+    bookmarked.quotes.map(({ id }) => id),
+    [42]
+  );
+  const write = bookmarked.toggleBookmark(bookmarked.quotes[0]);
+  const mutation = pending.shift();
+  assert.equal(mutation.path, "/api/quotes/42/bookmark");
+  assert.equal(mutation.options.method, "DELETE");
+  mutation.resolve();
+  await write;
+  assert.deepEqual(render("bookmarks").quotes, []);
+  pending.shift().resolve([]);
+  await settle();
+  h.cleanup();
+});
+
+test("original content appears only when it exists in my-quotes presentation", () => {
   assert.match(
-    text(ArchiveQuoteCard({ quote: ai, showOriginalContent: true })),
-    new RegExp(ai.originalContent)
+    text(ArchiveQuoteCard({ quote: sample, showOriginalContent: true })),
+    /원문 예시/
   );
-  assert.ok(
-    !text(ArchiveQuoteCard({ quote: ai })).includes(ai.originalContent)
-  );
-  assert.ok(
-    !text(
+  assert.doesNotMatch(text(ArchiveQuoteCard({ quote: sample })), /원문 예시/);
+  assert.doesNotMatch(
+    text(
       ArchiveQuoteCard({
-        quote: { ...ai, isAiGenerated: false },
+        quote: { ...sample, originalContent: null },
         showOriginalContent: true,
       })
-    ).includes(ai.originalContent)
+    ),
+    /원문 예시/
   );
-  const bookmarked = nodes(ArchiveQuoteCard({ quote: ai })).find(
-    (n) =>
-      n.type === "Pressable" && n.props.accessibilityLabel === "북마크 취소"
-  );
-  assert.ok(bookmarked.props.disabled);
-  assert.ok(bookmarked.props.accessibilityState.selected);
-  assert.equal(bookmarked.props.onPress, undefined);
 });
 
 test("my quotes and bookmarks hide the date grid, share month navigation and show distinct empty messages", () =>
@@ -541,7 +663,7 @@ test("my quotes and bookmarks hide the date grid, share month navigation and sho
           n.type === "Pressable" &&
           ["북마크", "북마크 취소"].includes(n.props.accessibilityLabel)
       ).length,
-      2
+      1
     );
     find(tree, "ArchiveMonthBar").props.onMoveMonth(1);
     tree = render();

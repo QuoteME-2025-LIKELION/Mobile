@@ -9,11 +9,8 @@ import {
   isFutureArchiveDate,
   isFutureArchiveMonth,
 } from "../utils/archiveDate";
-import {
-  getDateArchiveFixtures,
-  getMonthlyArchiveFixtures,
-  type ArchiveTab,
-} from "../fixtures/archiveFixtures";
+import type { ArchiveTab } from "../services/archiveApi";
+import { useArchiveQuotes } from "./useArchiveQuotes";
 
 export function useArchive() {
   const insets = useSafeAreaInsets();
@@ -27,10 +24,7 @@ export function useArchive() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tab, setTab] = useState<ArchiveTab>("all");
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const quotes =
-    tab === "all"
-      ? getDateArchiveFixtures(selection.date)
-      : getMonthlyArchiveFixtures(selection.month, tab);
+  const archive = useArchiveQuotes(tab, selection);
   const emptyMessage =
     tab === "all"
       ? "이날 작성된 명언이 없어요"
@@ -102,7 +96,7 @@ export function useArchive() {
     pickerOpen,
     tab,
     scrollRef,
-    quotes,
+    ...archive,
     emptyMessage,
     moveMonth,
     selectDate,

@@ -23,7 +23,7 @@ export const styles = StyleSheet.create({
     letterSpacing: -0.36,
   },
   headerSpacer: { width: 28 },
-  scroll: { flex: 1, backgroundColor: colors.primary },
+  scroll: { flex: 1, backgroundColor: colors.secondary },
   scrollContent: { flexGrow: 1 },
   content: {
     flexGrow: 1,

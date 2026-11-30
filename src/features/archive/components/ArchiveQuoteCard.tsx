@@ -2,27 +2,45 @@ import { Image } from "expo-image";
 import { Pressable, View } from "react-native";
 import { AppText } from "@/components/AppText";
 import { QuoteText } from "@/components/QuoteText";
-import type { ArchiveQuote } from "../fixtures/archiveFixtures";
+import type { ArchiveQuote } from "../services/archiveApi";
 import { styles } from "./ArchiveQuoteCard.styles";
 
 export function ArchiveQuoteCard({
   quote,
   onShare,
+  onOpen,
+  onBookmark,
+  bookmarkPending = false,
   showOriginalContent = false,
 }: {
   quote: ArchiveQuote;
   onShare?: () => void;
+  onOpen?: () => void;
+  onBookmark?: () => void;
+  bookmarkPending?: boolean;
   showOriginalContent?: boolean;
 }) {
+  const birthYear = quote.birthYear;
   return (
     <View style={styles.card}>
-      <AppText style={styles.author}>
-        {quote.nickname} ({quote.birthYear}~)
-      </AppText>
-      <QuoteText key={quote.content} content={quote.content} />
-      {showOriginalContent && quote.isAiGenerated && quote.originalContent ? (
-        <AppText style={styles.original}>{quote.originalContent}</AppText>
-      ) : null}
+      <Pressable
+        style={styles.body}
+        accessibilityRole={onOpen ? "button" : undefined}
+        onPress={onOpen}
+        disabled={!onOpen}
+      >
+        <AppText style={styles.author}>
+          {quote.nickname}
+          {birthYear !== null &&
+            birthYear > 0 &&
+            birthYear <= new Date().getFullYear() &&
+            ` (${birthYear}~)`}
+        </AppText>
+        <QuoteText key={quote.content} content={quote.content} />
+        {showOriginalContent && quote.originalContent ? (
+          <AppText style={styles.original}>{quote.originalContent}</AppText>
+        ) : null}
+      </Pressable>
       <View style={styles.actions}>
         <View style={styles.tags}>
           <Image
@@ -41,11 +59,12 @@ export function ArchiveQuoteCard({
         </View>
         <View style={styles.buttons}>
           <Pressable
-            disabled
+            disabled={!onBookmark || bookmarkPending}
+            onPress={onBookmark}
             accessibilityRole="button"
             accessibilityLabel={quote.isBookmarked ? "북마크 취소" : "북마크"}
             accessibilityState={{
-              disabled: true,
+              disabled: !onBookmark || bookmarkPending,
               selected: Boolean(quote.isBookmarked),
             }}
             hitSlop={8}

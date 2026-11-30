@@ -3,6 +3,7 @@ import { colors, fonts, withOpacity } from "@/styles/theme";
 
 export const styles = StyleSheet.create({
   card: { width: "100%", paddingTop: 18, gap: 16 },
+  body: { gap: 16 },
   author: {
     paddingHorizontal: 4,
     fontFamily: fonts.quote,
