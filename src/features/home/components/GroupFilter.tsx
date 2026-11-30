@@ -9,6 +9,7 @@ type Props = {
   open: boolean;
   onToggle: () => void;
   onSelect: (id: number | null) => void;
+  onCreate?: () => void;
 };
 
 export function GroupFilter({
@@ -17,6 +18,7 @@ export function GroupFilter({
   open,
   onToggle,
   onSelect,
+  onCreate,
 }: Props) {
   return (
     <View style={styles.container}>
@@ -63,9 +65,10 @@ export function GroupFilter({
             ))}
             {groups.length === 0 && (
               <Pressable
-                disabled
+                disabled={!onCreate}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: true }}
+                accessibilityState={{ disabled: !onCreate }}
+                onPress={onCreate}
                 style={[styles.option, styles.last]}
               >
                 <AppText style={styles.create}>그룹 만들기</AppText>

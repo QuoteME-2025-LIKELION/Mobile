@@ -17,6 +17,7 @@ type QuoteList = {
     authorNickname: string;
     birthYear: string | null;
     taggedNicknames?: string[] | null;
+    isBookmarked?: boolean;
   }[];
   otherQuotes: {
     id: number;
@@ -26,7 +27,9 @@ type QuoteList = {
     authorProfileImage?: string | null;
     timeAgo?: string;
     taggedNicknames?: string[] | null;
+    isBookmarked?: boolean;
     isAiGenerated?: boolean;
+    myTagStatus?: FeedItem["myTagStatus"];
   }[];
   unwrittenMembers: {
     memberId: number;
@@ -40,6 +43,7 @@ type ArchiveQuote = {
   authorName?: string;
   authorNickname?: string;
   authorBirthYear?: number | null;
+  isBookmarked?: boolean;
   tags?: { nickname: string }[];
   taggedMemberNames?: string[];
   taggedMembers?: string[];
@@ -106,6 +110,9 @@ export function mapQuoteList(
         nickname: mine.authorNickname,
         birthYear: mine.birthYear,
         tags: parseTags(mine.taggedNicknames),
+        ...(typeof mine.isBookmarked === "boolean" && {
+          isBookmarked: mine.isBookmarked,
+        }),
       }
     : null;
   const items: FeedItem[] = value.otherQuotes.map((quote) => ({
@@ -117,6 +124,10 @@ export function mapQuoteList(
     tags: parseTags(quote.taggedNicknames),
     timeAgo: quote.timeAgo,
     isAiGenerated: quote.isAiGenerated === true,
+    ...(typeof quote.isBookmarked === "boolean" && {
+      isBookmarked: quote.isBookmarked,
+    }),
+    ...(quote.myTagStatus && { myTagStatus: quote.myTagStatus }),
   }));
   for (const item of items)
     if (
@@ -205,6 +216,8 @@ export function createHomeResource(request: Request, fixedDate?: string) {
                 archiveQuote.authorBirthYear == null
                   ? (feed.myQuote?.birthYear ?? null)
                   : String(archiveQuote.authorBirthYear),
+              isBookmarked:
+                archiveQuote.isBookmarked ?? feed.myQuote?.isBookmarked,
               tags:
                 archiveQuote.tags?.map((tag) => tag.nickname) ??
                 archiveQuote.taggedMemberNames ??

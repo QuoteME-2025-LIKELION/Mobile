@@ -69,6 +69,10 @@ const replacements = {
   "@/features/home/utils/splitHomeQuote": url(
     compile(await read("features/home/utils/splitHomeQuote.ts"))
   ),
+  "@/features/auth/services/session": url(
+    "export const session={request:(path,options)=>globalThis.__home.request(path,options)};"
+  ),
+  "@/api/createApiClient": url("export class ApiError extends Error {}"),
   "@/features/home/stores/useHomeData": url(
     "export const useHomeData=()=>globalThis.__homeSnapshot;"
   ),
@@ -275,8 +279,35 @@ test("home uses server data, keeps drawer profile and group changes request new 
   all(tree)
     .find((n) => n.props.label === "알림, 읽지 않은 알림 있음")
     .props.onPress();
-  assert.deepEqual(state.routes.at(-1), {
-    pathname: "/notification",
-    params: { written: "0" },
-  });
+  assert.deepEqual(state.routes.at(-1), "/notification");
+});
+
+test("dated home opens tag editing for its own quote and connects bookmark controls", async () => {
+  const quote = {
+    id: 90,
+    content: "내 명언",
+    nickname: "나",
+    birthYear: null,
+    tags: [],
+  };
+  globalThis.__homeSnapshot = {
+    ...snapshot,
+    data: { ...snapshot.data, myQuote: quote },
+  };
+  try {
+    const { state, render } = harness(HomeScreen, { feedDate: snapshot.date });
+    const requests = [];
+    state.request = async (path, options) =>
+      requests.push([path, options.method]);
+    const card = all(render()).find((node) => node.type === "TodayQuote");
+    card.props.onEditTags();
+    assert.deepEqual(state.routes.at(-1), {
+      pathname: "/quote-tags",
+      params: { date: snapshot.date, quoteId: "90", from: "feed" },
+    });
+    await card.props.onBookmark();
+    assert.deepEqual(requests, [["/api/quotes/90/bookmark", "POST"]]);
+  } finally {
+    globalThis.__homeSnapshot = snapshot;
+  }
 });

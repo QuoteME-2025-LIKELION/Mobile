@@ -9,6 +9,9 @@ import { styles } from "./TodayQuote.styles";
 type Props = {
   quote: MyQuote | null;
   date?: string;
+  onEditTags?: () => void;
+  onBookmark?: () => void;
+  bookmarkPending?: boolean;
   tagMenuOpen: boolean;
   onTagMenuChange: (open: boolean) => void;
 };
@@ -16,6 +19,9 @@ type Props = {
 export function TodayQuote({
   quote,
   date,
+  onEditTags,
+  onBookmark,
+  bookmarkPending,
   tagMenuOpen,
   onTagMenuChange,
 }: Props) {
@@ -25,6 +31,12 @@ export function TodayQuote({
   const lines = posted
     ? splitHomeQuote(quote!.content)
     : ["오늘 있었던 일을 바탕으로", "나만의 명언을 남겨보세요."];
+  const editTags = onEditTags
+    ? () => {
+        onTagMenuChange(false);
+        onEditTags();
+      }
+    : undefined;
   const closeTags = () => onTagMenuChange(false);
 
   return (
@@ -40,9 +52,9 @@ export function TodayQuote({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={posted ? "오늘의 명언" : "오늘의 명언 작성"}
-        disabled={posted}
-        accessibilityState={{ disabled: posted }}
-        onPress={() => router.push("/write")}
+        disabled={posted && !editTags}
+        accessibilityState={{ disabled: posted && !editTags }}
+        onPress={posted ? editTags : () => router.push("/write")}
         style={styles.quoteRow}
       >
         <AppText
@@ -90,9 +102,10 @@ export function TodayQuote({
                     </View>
                   ))}
                   <Pressable
-                    disabled
+                    disabled={!editTags}
                     accessibilityRole="button"
-                    accessibilityState={{ disabled: true }}
+                    accessibilityState={{ disabled: !editTags }}
+                    onPress={editTags}
                     style={styles.editTag}
                   >
                     <AppText style={styles.editText}>수정하기</AppText>
@@ -109,8 +122,16 @@ export function TodayQuote({
             </View>
             <View style={styles.actions} onTouchStart={closeTags}>
               <FeedIcon
-                label="내 명언 북마크"
-                source={require("@/assets/images/feed/own-bookmark-outline.svg")}
+                label={
+                  quote.isBookmarked ? "내 명언 북마크 해제" : "내 명언 북마크"
+                }
+                onPress={onBookmark}
+                disabled={bookmarkPending}
+                source={
+                  quote.isBookmarked
+                    ? require("@/assets/images/archive/bookmark-filled.svg")
+                    : require("@/assets/images/feed/own-bookmark-outline.svg")
+                }
               />
               <FeedIcon
                 label="내 명언 공유하기"

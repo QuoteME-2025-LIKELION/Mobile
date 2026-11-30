@@ -42,6 +42,18 @@ export function HomeScreen({
     closeTags,
     toggleFilter,
     selectGroup,
+    editTags,
+    actionToast,
+    clearActionToast,
+    bookmarkPendingIds,
+    toggleBookmark,
+    tagTarget,
+    tagPending,
+    requestTag,
+    openTagRequest,
+    closeTagRequest,
+    openFriendAdd,
+    openGroupCreate,
   } = useHomeFeed(feedDate);
   return (
     <SafeAreaView style={styles.screen}>
@@ -97,6 +109,11 @@ export function HomeScreen({
           {status === "success" ? (
             <TodayQuote
               quote={myQuote}
+              onEditTags={myQuote ? editTags : undefined}
+              onBookmark={myQuote ? () => toggleBookmark(myQuote) : undefined}
+              bookmarkPending={
+                myQuote ? bookmarkPendingIds.includes(myQuote.id) : false
+              }
               date={date}
               tagMenuOpen={tagMenuOpen}
               onTagMenuChange={setTagMenuOpen}
@@ -124,6 +141,7 @@ export function HomeScreen({
             open={filterOpen}
             onToggle={toggleFilter}
             onSelect={selectGroup}
+            onCreate={status === "success" ? openGroupCreate : undefined}
           />
           {status !== "success" ? null : items.length === 0 ? (
             <View style={styles.empty}>
@@ -135,8 +153,7 @@ export function HomeScreen({
               {selectedGroupId === null ? (
                 <Pressable
                   accessibilityRole="button"
-                  disabled
-                  accessibilityState={{ disabled: true }}
+                  onPress={openFriendAdd}
                   style={styles.addFriend}
                 >
                   <AppText style={styles.addFriendText}>친구 추가</AppText>
@@ -152,6 +169,15 @@ export function HomeScreen({
               <FeedCard
                 key={`${item.content === null ? "member" : "quote"}-${item.id}`}
                 item={item}
+                onBookmark={
+                  item.content === null ? undefined : () => toggleBookmark(item)
+                }
+                bookmarkPending={bookmarkPendingIds.includes(item.id)}
+                onRequestTag={
+                  item.content !== null && item.myTagStatus === "NONE"
+                    ? () => openTagRequest(item)
+                    : undefined
+                }
                 onMore={(target, anchor) => {
                   closeMenus();
                   moderation.openMenu(
@@ -198,10 +224,23 @@ export function HomeScreen({
         onClose={moderation.closeDialog}
         onConfirm={moderation.confirm}
       />
+      {tagTarget && (
+        <ConfirmDialog
+          visible
+          title={`${tagTarget.nickname}님의 명언에 태그를 요청할까요?`}
+          description=""
+          dismissLabel="취소"
+          confirmLabel="요청하기"
+          confirmTone="primary"
+          confirmDisabled={tagPending}
+          onClose={closeTagRequest}
+          onConfirm={requestTag}
+        />
+      )}
       <ToastMessage
-        message={moderation.toast}
+        message={actionToast || moderation.toast}
         errorMessage={status === "error" ? "홈을 불러오지 못했어요." : ""}
-        onClose={moderation.closeToast}
+        onClose={actionToast ? clearActionToast : moderation.closeToast}
       />
     </SafeAreaView>
   );
