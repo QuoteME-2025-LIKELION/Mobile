@@ -100,7 +100,7 @@ test("a lost write response remains uncertain until server settings are read aga
   assert.equal(render().allEnabled, true);
   assert.equal(render().uncertain, true);
   assert.deepEqual(render().settings, serverSettings);
-  assert.equal(render().toast, "알림 설정 저장 결과를 확인 중이에요.");
+  assert.equal(render().toast, "");
   await render().toggleAll();
   assert.equal(writes.length, 1);
   assert.equal(reads.length, 1);

@@ -14,7 +14,6 @@ type Settings = Record<
 };
 
 const path = "/api/notifications/settings";
-const checkingMessage = "알림 설정 저장 결과를 확인 중이에요.";
 
 function parseReminderTime(value: string | null): ReminderTime {
   const [hour, minute] = (value ?? "10:00").split(":").map(Number);
@@ -65,10 +64,6 @@ export function useNotificationSettings() {
         setSettings(data);
         setAllEnabled((previous) => getMasterState(data, previous));
         setError(false);
-        if (needsSync.current)
-          setToast((previous) =>
-            previous === checkingMessage ? "" : previous
-          );
         needsSync.current = false;
         setUncertain(false);
       } catch {
@@ -125,7 +120,7 @@ export function useNotificationSettings() {
         setAllEnabled(allEnabled);
         needsSync.current = true;
         setUncertain(true);
-        setToast(checkingMessage);
+        setToast("");
         setAttempt((value) => value + 1);
       }
       return false;
