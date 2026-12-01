@@ -114,7 +114,7 @@ export function useWrite() {
     setShowInfo(false);
     setMessage("");
     setRecommendationIndex(null);
-    const cached = ai.status === "success" && ai.content === text.trim();
+    const cached = ai.content === text.trim() && ai.recommendations.length > 0;
     if (!cached && ai.usageStatus !== "success") {
       if (ai.usageStatus === "error") void ai.loadUsage();
       setMessage("AI 사용량을 확인하지 못했어요.");
@@ -201,7 +201,7 @@ export function useWrite() {
   };
   const acceptRecommendation = () => {
     if (
-      recommendationStatus !== "success" ||
+      recommendationStatus === "loading" ||
       recommendationIndex === null ||
       !recommendations[recommendationIndex] ||
       ai.content !== text.trim()

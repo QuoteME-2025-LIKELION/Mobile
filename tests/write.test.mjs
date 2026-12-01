@@ -693,7 +693,7 @@ test("recommendation panel allows new AI recommendations after a failed generati
         limit: 1,
       },
       usageStatus: "success",
-      recommendations: ["선택할 명언"],
+      recommendations: status === "empty" ? [] : ["선택할 명언"],
       selectedIndex: null,
       onSelect: (index) => selected.push(index),
       onRefresh: () => refreshes++,
@@ -727,8 +727,9 @@ test("recommendation panel allows new AI recommendations after a failed generati
     const cards = nodes(tree).filter(
       (node) => node.props?.accessibilityLabel === "선택할 명언"
     );
-    assert.equal(cards.length, status === "success" ? 1 : 0);
-    if (status === "success") {
+    const canChoose = ["success", "error", "exhausted"].includes(status);
+    assert.equal(cards.length, canChoose ? 1 : 0);
+    if (canChoose) {
       cards[0].props.onPress();
       assert.deepEqual(selected, [0]);
       tree = RecommendationList({ ...props, selectedIndex: 0 });

@@ -38,7 +38,7 @@ export function RecommendationList({
   const refreshDisabled =
     busy || usageStatus !== "success" || !usage || usage.remaining === 0;
   const canContinue =
-    status === "success" &&
+    !busy &&
     selectedIndex !== null &&
     recommendations[selectedIndex] !== undefined;
   return (
@@ -76,7 +76,7 @@ export function RecommendationList({
           <AppText style={styles.statusText}>{messages[status]}</AppText>
         </View>
       ) : null}
-      {status === "success" &&
+      {!busy &&
         recommendations.map((text, index) => {
           const selected = selectedIndex === index;
           return (
