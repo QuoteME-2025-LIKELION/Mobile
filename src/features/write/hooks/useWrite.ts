@@ -21,6 +21,7 @@ import {
 } from "../utils/quoteInput";
 import { INPUT_HEIGHT, LINE_HEIGHT } from "../constants/writeLayout";
 
+// 명언 입력, AI 추천, 친구 태그와 게시까지 작성 단계를 관리한다.
 export function useWrite() {
   const ai = useAiRecommendations();
   const [text, setText] = useState("");
@@ -223,6 +224,7 @@ export function useWrite() {
         : [...current, id]
     );
   };
+  // 게시 전 친구 목록을 다시 확인해 오래된 선택으로 태그하지 않게 한다.
   const publish = async () => {
     if (publishingRef.current || step !== "tag") return;
     if (friends.status !== "success" || !friends.memberId) {

@@ -7,6 +7,7 @@ import { getAccount, updateAccount } from "../services/accountApi";
 import { getBirthYears, type Gender } from "../constants/accountOptions";
 
 type Sheet = "gender" | "birth" | null;
+// 계정 정보의 조회·편집과 세션 로그아웃을 관리한다.
 export function useAccountSettings() {
   const [account, setAccount] = useState<Awaited<
     ReturnType<typeof getAccount>

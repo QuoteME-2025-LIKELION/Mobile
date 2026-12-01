@@ -17,6 +17,7 @@ import {
   type ReminderTime,
 } from "../constants/notificationOptions";
 import { styles } from "./ReminderTimePicker.styles";
+// 서버에 저장된 분을 포함한 알림 시간 선택과 저장 상태를 시트에 표시한다.
 export function ReminderTimePicker({
   time,
   saving = false,
@@ -114,6 +115,7 @@ export function ReminderTimePicker({
     </Modal>
   );
 }
+// 콘텐츠 크기를 알게 되면 현재 선택값을 열 가운데에 맞춘다.
 function TimeColumn({
   label,
   disabled,

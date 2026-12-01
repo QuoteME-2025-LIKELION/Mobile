@@ -1,4 +1,4 @@
-// 직접 게시의 문자 제한은 현재 서버 정책과 차이가 있다.
+// UTF-16 대신 코드포인트로 세어 보조 평면 이모지도 한 글자로 계산한다.
 export const countCodePoints = (value: string) => Array.from(value).length;
 export const limitQuoteInput = (value: string) =>
   Array.from(value).slice(0, 50).join("");
@@ -13,6 +13,7 @@ export function hasQuoteText(value: string): boolean {
   return /\p{L}/u.test(withoutJamo);
 }
 
+// 앱 입력 단계에서 직접 게시와 AI 추천에 각각 문자·길이 제한을 적용한다.
 export function getQuoteInputError(
   value: string,
   mode: "quote" | "ai"

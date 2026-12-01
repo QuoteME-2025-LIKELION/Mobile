@@ -18,6 +18,7 @@ function openQuoteTags(date: string, quoteId: number) {
   });
 }
 
+// 필터별 알림 목록을 조회하고 읽음 처리 후 대상 화면을 연다.
 export function useNotifications() {
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -72,6 +73,7 @@ export function useNotifications() {
     return () => controller.abort();
   }, [filter, attempt, refresh]);
 
+  // 다시 같은 필터를 선택해도 이전 조회의 목록과 실패 상태는 사용하지 않는다.
   const current =
     result?.filter === filter && result.attempt === attempt ? result : null;
 

@@ -36,6 +36,7 @@ function parseRecommendations(value: unknown): string[] {
     throw new Error("Invalid AI recommendations");
   return [...new Set(data.summaries as string[])];
 }
+// 추천 생성과 사용량 재조회를 관리하고 오래된 요청 결과를 걸러낸다.
 export function createAiResource(api: Api) {
   let snapshot: Snapshot = {
     status: "idle",

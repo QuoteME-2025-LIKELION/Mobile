@@ -58,6 +58,7 @@ export type HomeSnapshot = {
   groupId: number | null;
   date: string;
 };
+// 기기의 현지 날짜를 서버 날짜 조회에 쓰는 연-월-일 형식으로 만든다.
 export function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -155,6 +156,7 @@ export function mapQuoteList(
   );
   return { myQuote, items };
 }
+// 홈과 날짜별 피드를 조회하고 이전 요청 응답이 최신 목록을 덮어쓰지 않게 한다.
 export function createHomeResource(request: Request, fixedDate?: string) {
   let snapshot: HomeSnapshot = {
     status: "idle",
@@ -175,6 +177,7 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     const active = new AbortController();
     controller = active;
     const date = fixedDate ?? localDateKey();
+    // 같은 날짜를 당겨 새로고침할 때는 기존 목록을 화면에 남긴다.
     const retainFeed =
       refreshing && snapshot.status === "success" && snapshot.date === date;
     emit({

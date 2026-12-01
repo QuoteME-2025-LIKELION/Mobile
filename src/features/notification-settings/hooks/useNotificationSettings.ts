@@ -33,6 +33,7 @@ function getMasterState(settings: Settings, previous: boolean) {
   return previous;
 }
 
+// 알림 설정을 읽고 저장 결과가 확인될 때까지 편집 상태를 관리한다.
 export function useNotificationSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState(false);
@@ -63,6 +64,7 @@ export function useNotificationSettings() {
         setUncertain(false);
       } catch {
         if (controller.signal.aborted) return;
+        // 저장 실패 후에는 서버값을 확인할 때까지 편집 잠금을 유지한다.
         if (needsSync.current) {
           retryTimer = setTimeout(() => void load(), 5000);
         } else {

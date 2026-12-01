@@ -25,6 +25,7 @@ type Props = {
   saving?: boolean;
   error?: string;
 };
+// 성별과 출생연도 초안을 고르고 완료를 눌렀을 때 저장을 요청한다.
 export function AccountPicker({
   sheet,
   gender,

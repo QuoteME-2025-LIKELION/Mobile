@@ -27,6 +27,7 @@ type Props = {
   busy?: boolean;
 };
 
+// 확인·취소를 처리하고 비동기 요청 중에는 모달을 열린 상태로 유지한다.
 export function ConfirmDialog({
   visible,
   onClose,
@@ -59,6 +60,7 @@ export function ConfirmDialog({
     return () => progress.stopAnimation();
   }, [progress, visible]);
 
+  // 닫기 애니메이션을 마친 뒤 확인 또는 취소를 한 번만 실행한다.
   const dismiss = (action: () => void) => {
     if (closing.current) return;
     closing.current = true;

@@ -6,6 +6,7 @@ import { loadQuoteTags, saveQuoteTags } from "../services/quoteTagsApi";
 
 type QuoteTags = Awaited<ReturnType<typeof loadQuoteTags>>;
 
+// 선택한 내 명언과 태그 요청을 읽어 태그 변경을 저장한다.
 export function useQuoteTags(date: string, quoteId: number, fromFeed: boolean) {
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<QuoteTags | "error">();

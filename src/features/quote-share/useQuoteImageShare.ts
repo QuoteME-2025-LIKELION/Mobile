@@ -10,6 +10,7 @@ export type QuoteShareData = {
   taggedNames: string[];
 };
 
+// 공유 이미지 렌더링이 준비되면 네이티브 공유 흐름에 넘긴다.
 export function useQuoteImageShare() {
   const [quote, setQuote] = useState<QuoteShareData | null>(null);
   const [toast, setToast] = useState("");

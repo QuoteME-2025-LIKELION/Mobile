@@ -6,6 +6,7 @@ import type { FeedItem, MyQuote } from "../types/homeTypes";
 import { BackHandler } from "react-native";
 import { createDatedHomeResource, homeResource } from "../stores/homeResource";
 import { useHomeData } from "../stores/useHomeData";
+// 홈과 날짜별 피드의 데이터 조회, 태그 요청, 북마크를 화면에 연결한다.
 export function useHomeFeed(feedDate?: string) {
   const [resource] = useState(() =>
     feedDate ? createDatedHomeResource(feedDate) : homeResource
