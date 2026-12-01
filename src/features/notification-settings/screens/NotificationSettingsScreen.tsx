@@ -16,14 +16,7 @@ export function NotificationSettingsScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScreenHeader title="알림 설정" onBack={form.goBack} />
-      {form.error ? (
-        <View style={styles.list}>
-          <AppText>알림 설정을 불러오지 못했어요.</AppText>
-          <Pressable accessibilityRole="button" onPress={form.retry}>
-            <AppText>다시 시도</AppText>
-          </Pressable>
-        </View>
-      ) : !form.settings ? (
+      {form.error ? null : !form.settings ? (
         <View style={styles.list}>
           <AppText accessibilityRole="progressbar">
             알림 설정을 불러오는 중이에요
@@ -112,6 +105,7 @@ export function NotificationSettingsScreen() {
       )}
       <ToastMessage
         message={form.draftTime ? "" : form.toast}
+        errorMessage={form.error ? "알림 설정을 불러오지 못했어요." : ""}
         onClose={form.closeToast}
       />
     </SafeAreaView>

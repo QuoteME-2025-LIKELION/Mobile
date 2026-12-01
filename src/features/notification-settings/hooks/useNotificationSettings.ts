@@ -139,10 +139,6 @@ export function useNotificationSettings() {
     reminderTime: parseReminderTime(settings?.quoteReminderTime ?? null),
     draftTime,
     toast,
-    retry: () => {
-      setError(false);
-      setAttempt((value) => value + 1);
-    },
     toggleAll: () => {
       if (!settings || pending.current || needsSync.current) return;
       const enabled = !allEnabled;
