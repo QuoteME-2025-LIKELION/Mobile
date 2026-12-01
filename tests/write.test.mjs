@@ -926,6 +926,28 @@ test("friend lookup loading/error differs from a confirmed empty list and publis
   );
 });
 
+test("usage lookup failure still allows reopening recommendations for the same draft", async () => {
+  const { render, state } = harness();
+  const original = "오늘은 힘들었지만 작은 용기를 내어 한 걸음 나아갔다";
+  state.ai.usageStatus = "error";
+  state.ai.usage = null;
+  state.ai.status = "error";
+  state.ai.content = original;
+  state.ai.recommendations = ["이전에 받은 추천 문장"];
+
+  field(render()).props.onChangeText("추천을 받지 않았던 새로운 초안입니다");
+  assert.equal(action(render(), "AI 추천 받기").props.disabled, true);
+
+  field(render()).props.onChangeText(original);
+  const reopen = action(render(), "AI 추천 받기");
+  assert.equal(reopen.props.disabled, false);
+  await reopen.props.onPress();
+  assert.deepEqual(recommendation(render()).props.recommendations, [
+    "이전에 받은 추천 문장",
+  ]);
+  assert.equal(state.aiCalls, 0);
+});
+
 test("exhausted recommend rechecks usage without generating until a subsequent tap", async () => {
   for (const remaining of [0, 1]) {
     const { render, state } = harness();

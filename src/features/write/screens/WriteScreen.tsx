@@ -50,7 +50,7 @@ export function WriteScreen() {
     insets,
     today,
     displayedLength,
-    trimmedLength,
+    isRecommendDisabled,
     canGoNext,
     useEmptyCaret,
     nativeMaxLength,
@@ -243,7 +243,7 @@ export function WriteScreen() {
                   <WriteAction
                     title="AI 추천 받기"
                     onPress={recommend}
-                    disabled={trimmedLength === 0 || aiUsageStatus === "error"}
+                    disabled={isRecommendDisabled}
                   />
                   <WriteAction
                     title="다음으로"

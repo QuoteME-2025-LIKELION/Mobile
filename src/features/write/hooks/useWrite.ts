@@ -80,7 +80,13 @@ export function useWrite() {
   const today = new Date();
   const length = countCodePoints(text);
   const displayedLength = countCodePoints(displayedText);
-  const trimmedLength = countCodePoints(text.trim());
+  const trimmedText = text.trim();
+  const trimmedLength = countCodePoints(trimmedText);
+  const hasCachedRecommendations =
+    ai.content === trimmedText && ai.recommendations.length > 0;
+  const isRecommendDisabled =
+    trimmedLength === 0 ||
+    (ai.usageStatus === "error" && !hasCachedRecommendations);
   const canGoNext = trimmedLength > 0 && trimmedLength <= 30;
   const useEmptyCaret =
     Platform.OS === "android" && step === "write" && text.length === 0;
@@ -115,18 +121,21 @@ export function useWrite() {
     setShowInfo(false);
     setMessage("");
     setRecommendationIndex(null);
-    const cached = ai.content === text.trim() && ai.recommendations.length > 0;
-    if (!cached && ai.usageStatus !== "success") {
+    if (hasCachedRecommendations) {
+      setStep("recommend");
+      return;
+    }
+    if (ai.usageStatus !== "success") {
       if (ai.usageStatus === "error") void ai.loadUsage();
       setMessage("AI 사용량을 확인하지 못했어요.");
       return;
     }
-    if (!cached && ai.usage?.remaining === 0) {
+    if (ai.usage?.remaining === 0) {
       setMessage("오늘 AI 추천 횟수를 모두 사용했어요.");
       void ai.loadUsage();
       return;
     }
-    if (ai.status === "loading" && ai.content !== text.trim()) {
+    if (ai.status === "loading" && ai.content !== trimmedText) {
       setMessage("AI 추천을 만드는 중이에요.");
       return;
     }
@@ -317,7 +326,7 @@ export function useWrite() {
     insets,
     today,
     displayedLength,
-    trimmedLength,
+    isRecommendDisabled,
     canGoNext,
     useEmptyCaret,
     nativeMaxLength,
