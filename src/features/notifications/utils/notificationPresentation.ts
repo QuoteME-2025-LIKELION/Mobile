@@ -8,6 +8,7 @@ export function getNotificationCategory(item: NotificationItem) {
         ? "명언"
         : "친구";
 }
+// 알림 수신 시각을 사용자에게 보여줄 상대 시간으로 바꾼다.
 export function formatNotificationTime(createdAt: number, now = Date.now()) {
   if (!Number.isFinite(createdAt) || !Number.isFinite(now)) return "";
   const seconds = Math.max(0, Math.floor((now - createdAt) / 1000));

@@ -3,6 +3,7 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -355,9 +356,10 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
           </>
         )}
         {lookupLoading && (
-          <AppText accessibilityLiveRegion="polite" style={styles.message}>
-            불러오는 중…
-          </AppText>
+          <ActivityIndicator
+            accessibilityLabel="친구 및 그룹을 불러오는 중이에요"
+            color={colors.primary}
+          />
         )}
       </ScrollView>
       {friendMenu && (

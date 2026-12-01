@@ -21,6 +21,7 @@ import {
 } from "../utils/quoteInput";
 import { INPUT_HEIGHT, LINE_HEIGHT } from "../constants/writeLayout";
 
+// 명언 입력, AI 추천, 친구 태그와 게시까지 작성 단계를 관리한다.
 export function useWrite() {
   const ai = useAiRecommendations();
   const [text, setText] = useState("");
@@ -79,7 +80,13 @@ export function useWrite() {
   const today = new Date();
   const length = countCodePoints(text);
   const displayedLength = countCodePoints(displayedText);
-  const trimmedLength = countCodePoints(text.trim());
+  const trimmedText = text.trim();
+  const trimmedLength = countCodePoints(trimmedText);
+  const hasCachedRecommendations =
+    ai.content === trimmedText && ai.recommendations.length > 0;
+  const isRecommendDisabled =
+    trimmedLength === 0 ||
+    (ai.usageStatus === "error" && !hasCachedRecommendations);
   const canGoNext = trimmedLength > 0 && trimmedLength <= 30;
   const useEmptyCaret =
     Platform.OS === "android" && step === "write" && text.length === 0;
@@ -114,18 +121,21 @@ export function useWrite() {
     setShowInfo(false);
     setMessage("");
     setRecommendationIndex(null);
-    const cached = ai.status === "success" && ai.content === text.trim();
-    if (!cached && ai.usageStatus !== "success") {
+    if (hasCachedRecommendations) {
+      setStep("recommend");
+      return;
+    }
+    if (ai.usageStatus !== "success") {
       if (ai.usageStatus === "error") void ai.loadUsage();
       setMessage("AI 사용량을 확인하지 못했어요.");
       return;
     }
-    if (!cached && ai.usage?.remaining === 0) {
+    if (ai.usage?.remaining === 0) {
       setMessage("오늘 AI 추천 횟수를 모두 사용했어요.");
       void ai.loadUsage();
       return;
     }
-    if (ai.status === "loading" && ai.content !== text.trim()) {
+    if (ai.status === "loading" && ai.content !== trimmedText) {
       setMessage("AI 추천을 만드는 중이에요.");
       return;
     }
@@ -201,7 +211,7 @@ export function useWrite() {
   };
   const acceptRecommendation = () => {
     if (
-      recommendationStatus !== "success" ||
+      recommendationStatus === "loading" ||
       recommendationIndex === null ||
       !recommendations[recommendationIndex] ||
       ai.content !== text.trim()
@@ -223,6 +233,7 @@ export function useWrite() {
         : [...current, id]
     );
   };
+  // 게시 전 친구 목록을 다시 확인해 오래된 선택으로 태그하지 않게 한다.
   const publish = async () => {
     if (publishingRef.current || step !== "tag") return;
     if (friends.status !== "success" || !friends.memberId) {
@@ -315,7 +326,7 @@ export function useWrite() {
     insets,
     today,
     displayedLength,
-    trimmedLength,
+    isRecommendDisabled,
     canGoNext,
     useEmptyCaret,
     nativeMaxLength,

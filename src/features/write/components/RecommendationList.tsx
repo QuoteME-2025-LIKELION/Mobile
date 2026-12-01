@@ -18,7 +18,6 @@ type Props = {
 };
 
 const messages: Partial<Record<RecommendationStatus, string>> = {
-  loading: "AI 추천을 불러오는 중입니다.",
   empty: "추천 결과가 없어요. 횟수는 차감되지 않았어요.",
   error: "AI 추천을 불러오지 못했어요.",
   exhausted: "오늘 AI 추천 횟수를 모두 사용했어요.",
@@ -39,7 +38,7 @@ export function RecommendationList({
   const refreshDisabled =
     busy || usageStatus !== "success" || !usage || usage.remaining === 0;
   const canContinue =
-    status === "success" &&
+    !busy &&
     selectedIndex !== null &&
     recommendations[selectedIndex] !== undefined;
   return (
@@ -66,13 +65,18 @@ export function RecommendationList({
             : "-/-"}
         </AppText>
       </Pressable>
-      {messages[status] && (
+      {busy ? (
+        <ActivityIndicator
+          accessibilityLabel="AI 추천을 불러오는 중입니다."
+          color={colors.primary}
+          style={styles.status}
+        />
+      ) : messages[status] ? (
         <View accessibilityLiveRegion="polite" style={styles.status}>
-          {busy && <ActivityIndicator color={colors.primary} />}
           <AppText style={styles.statusText}>{messages[status]}</AppText>
         </View>
-      )}
-      {status === "success" &&
+      ) : null}
+      {!busy &&
         recommendations.map((text, index) => {
           const selected = selectedIndex === index;
           return (

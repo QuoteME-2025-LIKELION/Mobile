@@ -435,7 +435,7 @@ test("tag UI uses image sources with Q fallback and web search with clear/refocu
 });
 
 const modalNative =
-  url(`export {Pressable,ScrollView,StyleSheet,View} from ${JSON.stringify(nativeUrl)};
+  url(`export {ActivityIndicator,Pressable,ScrollView,StyleSheet,View} from ${JSON.stringify(nativeUrl)};
 export const Modal='Modal';export const Animated={View:'Animated.View',
  Value:class {interpolate(config){return config.outputRange;}stopAnimation(){}setValue(){}},
  timing:(value,config)=>({start:callback=>{globalThis.__dialogAnimations.push({config,finish:()=>callback?.({finished:true})});}})};`);
@@ -693,7 +693,7 @@ test("recommendation panel allows new AI recommendations after a failed generati
         limit: 1,
       },
       usageStatus: "success",
-      recommendations: ["선택할 명언"],
+      recommendations: status === "empty" ? [] : ["선택할 명언"],
       selectedIndex: null,
       onSelect: (index) => selected.push(index),
       onRefresh: () => refreshes++,
@@ -727,8 +727,9 @@ test("recommendation panel allows new AI recommendations after a failed generati
     const cards = nodes(tree).filter(
       (node) => node.props?.accessibilityLabel === "선택할 명언"
     );
-    assert.equal(cards.length, status === "success" ? 1 : 0);
-    if (status === "success") {
+    const canChoose = ["success", "error", "exhausted"].includes(status);
+    assert.equal(cards.length, canChoose ? 1 : 0);
+    if (canChoose) {
       cards[0].props.onPress();
       assert.deepEqual(selected, [0]);
       tree = RecommendationList({ ...props, selectedIndex: 0 });
@@ -925,6 +926,28 @@ test("friend lookup loading/error differs from a confirmed empty list and publis
   );
 });
 
+test("usage lookup failure still allows reopening recommendations for the same draft", async () => {
+  const { render, state } = harness();
+  const original = "오늘은 힘들었지만 작은 용기를 내어 한 걸음 나아갔다";
+  state.ai.usageStatus = "error";
+  state.ai.usage = null;
+  state.ai.status = "error";
+  state.ai.content = original;
+  state.ai.recommendations = ["이전에 받은 추천 문장"];
+
+  field(render()).props.onChangeText("추천을 받지 않았던 새로운 초안입니다");
+  assert.equal(action(render(), "AI 추천 받기").props.disabled, true);
+
+  field(render()).props.onChangeText(original);
+  const reopen = action(render(), "AI 추천 받기");
+  assert.equal(reopen.props.disabled, false);
+  await reopen.props.onPress();
+  assert.deepEqual(recommendation(render()).props.recommendations, [
+    "이전에 받은 추천 문장",
+  ]);
+  assert.equal(state.aiCalls, 0);
+});
+
 test("exhausted recommend rechecks usage without generating until a subsequent tap", async () => {
   for (const remaining of [0, 1]) {
     const { render, state } = harness();
@@ -1046,10 +1069,16 @@ test("async confirmation stays visible and blocks dismissal while a request is p
   const pending = harness(ConfirmDialog, {
     ...props,
     busy: true,
-    confirmLabel: "요청 중…",
   }).render();
   assert.equal(pending.props.visible, true);
-  assert.equal(confirmButton(pending, "요청 중…").props.disabled, true);
+  const pendingButton = find(
+    pending,
+    (node) =>
+      node.type === "Pressable" && node.props.accessibilityLabel === "요청하기"
+  );
+  assert.equal(pendingButton.props.disabled, true);
+  assert.equal(pendingButton.props.accessibilityState.busy, true);
+  assert.ok(find(pendingButton, (node) => node.type === "ActivityIndicator"));
   pending.props.onRequestClose();
   assert.equal(closed, 0);
   assert.equal(globalThis.__dialogAnimations.length, 0);

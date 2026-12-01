@@ -18,6 +18,7 @@ function openQuoteTags(date: string, quoteId: number) {
   });
 }
 
+// 필터별 알림 목록을 조회하고 읽음 처리 후 대상 화면을 연다.
 export function useNotifications() {
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -44,7 +45,7 @@ export function useNotifications() {
     const controller = new AbortController();
     const finish = (items: NotificationItem[] | null) => {
       if (controller.signal.aborted) return;
-      if (!items && pullActive.current) setToast("알림을 불러오지 못했어요.");
+      if (!items) setToast("알림을 불러오지 못했어요.");
       pullActive.current = false;
       setRefreshing(false);
       setResult((previous) => {
@@ -72,6 +73,7 @@ export function useNotifications() {
     return () => controller.abort();
   }, [filter, attempt, refresh]);
 
+  // 다시 같은 필터를 선택해도 이전 조회의 목록과 실패 상태는 사용하지 않는다.
   const current =
     result?.filter === filter && result.attempt === attempt ? result : null;
 
@@ -162,6 +164,5 @@ export function useNotifications() {
     openItem,
     closeToast: () => setToast(""),
     close: () => (router.canGoBack() ? router.back() : router.replace("/home")),
-    retry: () => setAttempt((value) => value + 1),
   };
 }

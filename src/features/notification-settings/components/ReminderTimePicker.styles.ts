@@ -1,4 +1,9 @@
 import { StyleSheet } from "react-native";
+import {
+  PICKER_COLUMN_HEIGHT,
+  PICKER_ROW_HEIGHT,
+  PICKER_VERTICAL_PADDING,
+} from "@/components/constants/pickerLayout";
 import { colors, fonts, withOpacity } from "@/styles/theme";
 export const styles = StyleSheet.create({
   overlay: {
@@ -15,9 +20,13 @@ export const styles = StyleSheet.create({
     borderTopRightRadius: 12,
   },
   columns: { flexDirection: "row", gap: 12 },
-  column: { height: 140, flex: 1, flexGrow: 1 },
-  options: { paddingVertical: 48 },
-  option: { height: 44, justifyContent: "center", alignItems: "center" },
+  column: { height: PICKER_COLUMN_HEIGHT, flex: 1, flexGrow: 1 },
+  options: { paddingVertical: PICKER_VERTICAL_PADDING },
+  option: {
+    height: PICKER_ROW_HEIGHT,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   optionText: {
     alignSelf: "stretch",
     paddingHorizontal: 4,

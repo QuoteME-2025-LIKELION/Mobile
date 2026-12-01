@@ -16,6 +16,7 @@ export function ToastMessage({
 }) {
   const [dismissedError, setDismissedError] = useState("");
   if (dismissedError && dismissedError !== errorMessage) setDismissedError("");
+  // 동작 메시지가 우선이며 같은 조회 오류는 닫힌 뒤 다시 표시하지 않는다.
   const displayedError =
     !actionMessage && errorMessage !== dismissedError ? errorMessage : "";
   const message = actionMessage || displayedError;

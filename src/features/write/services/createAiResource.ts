@@ -36,6 +36,7 @@ function parseRecommendations(value: unknown): string[] {
     throw new Error("Invalid AI recommendations");
   return [...new Set(data.summaries as string[])];
 }
+// 추천 생성과 사용량 재조회를 관리하고 오래된 요청 결과를 걸러낸다.
 export function createAiResource(api: Api) {
   let snapshot: Snapshot = {
     status: "idle",
@@ -79,14 +80,17 @@ export function createAiResource(api: Api) {
     if (generating) return null;
     if (
       !refresh &&
-      snapshot.status === "success" &&
-      snapshot.content === trimmed
+      snapshot.content === trimmed &&
+      snapshot.recommendations.length > 0
     )
       return null;
     if (snapshot.usageStatus !== "success")
       return "AI 사용량을 확인하지 못했어요.";
     if (!snapshot.usage || snapshot.usage.remaining === 0)
       return "오늘 AI 추천 횟수를 모두 사용했어요.";
+    // 재추천 요청이 실패해도 같은 원문의 마지막 성공 결과는 보존한다.
+    const previousRecommendations =
+      snapshot.content === trimmed ? snapshot.recommendations : [];
     generating = true;
     const version = ++sequence;
     const controller = new AbortController();
@@ -113,7 +117,7 @@ export function createAiResource(api: Api) {
           ...snapshot,
           status:
             e instanceof ApiError && e.status === 429 ? "exhausted" : "error",
-          recommendations: [],
+          recommendations: previousRecommendations,
         });
     } finally {
       if (version === sequence) {

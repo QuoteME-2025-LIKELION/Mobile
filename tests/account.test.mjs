@@ -40,7 +40,7 @@ const imports = {
     `export const usePreventRemove=()=>{};export const Redirect='Redirect';export const router={canGoBack:()=>globalThis.__account.canGoBack,back:()=>globalThis.__account.routes.push('back'),replace:path=>globalThis.__account.routes.push(['replace',path]),push:path=>globalThis.__account.routes.push(['push',path]),dismissTo:path=>globalThis.__account.routes.push(['dismissTo',path])};`
   ),
   "react-native": url(
-    `export const View='View',Pressable='Pressable',ScrollView='ScrollView',TextInput='TextInput',Modal='Modal',KeyboardAvoidingView='KeyboardAvoidingView',Platform={OS:'android'},StyleSheet={create:value=>value,absoluteFill:{position:'absolute'}};`
+    `export const ActivityIndicator='ActivityIndicator',View='View',Pressable='Pressable',ScrollView='ScrollView',TextInput='TextInput',Modal='Modal',KeyboardAvoidingView='KeyboardAvoidingView',Platform={OS:'android'},StyleSheet={create:value=>value,absoluteFill:{position:'absolute'}};`
   ),
   "expo-image": url(`export const Image='Image';`),
   "react-native-safe-area-context": url(

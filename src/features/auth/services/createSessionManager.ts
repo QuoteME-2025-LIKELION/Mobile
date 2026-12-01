@@ -78,6 +78,7 @@ export function createSessionManager(
   const check = (version: number) => {
     if (version !== generation) throw new SessionChangedError();
   };
+  // 로그인과 로그아웃의 저장소 작업이 서로 덮어쓰지 않도록 순서대로 실행한다.
   const stored = (action: () => Promise<void>) => {
     const task = storageQueue.then(action, action);
     storageQueue = task.catch(() => {});
@@ -107,6 +108,7 @@ export function createSessionManager(
       throw new Error("로그인 정보를 지우지 못했어요.");
     }
   }
+  // 같은 로그인 세션에서 시작된 요청은 하나의 토큰 재발급을 공유한다.
   async function refresh(version: number) {
     check(version);
     if (logoutTask) throw new SessionChangedError();

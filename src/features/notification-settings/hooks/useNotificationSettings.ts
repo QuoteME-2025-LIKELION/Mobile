@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { session } from "@/features/auth/services/session";
 import {
+  parseReminderTime,
+  serializeReminderTime,
   type NotificationKey,
   type ReminderTime,
 } from "../constants/notificationOptions";
@@ -15,29 +17,23 @@ type Settings = Record<
 
 const path = "/api/notifications/settings";
 
-function parseReminderTime(value: string | null): ReminderTime {
-  const [hour, minute] = (value ?? "10:00").split(":").map(Number);
-  return {
-    meridiem: hour < 12 ? "오전" : "오후",
-    hour: hour % 12 || 12,
-    minute,
-  };
-}
+const MASTER_SETTING_KEYS = [
+  "groupEnabled",
+  "friendEnabled",
+  "tagEnabled",
+  "pokeEnabled",
+  "likeEnabled",
+  "quoteReminderEnabled",
+] as const satisfies readonly (keyof Settings)[];
 
+// 일부 항목만 켜진 상태에서는 사용자가 마지막에 정한 전체 설정을 유지한다.
 function getMasterState(settings: Settings, previous: boolean) {
-  const values = [
-    settings.groupEnabled,
-    settings.friendEnabled,
-    settings.tagEnabled,
-    settings.pokeEnabled,
-    settings.likeEnabled,
-    settings.quoteReminderEnabled,
-  ];
-  if (values.every((value) => value === true)) return true;
-  if (values.every((value) => value === false)) return false;
+  if (MASTER_SETTING_KEYS.every((key) => settings[key] === true)) return true;
+  if (MASTER_SETTING_KEYS.every((key) => settings[key] === false)) return false;
   return previous;
 }
 
+// 알림 설정을 읽고 저장 결과가 확인될 때까지 편집 상태를 관리한다.
 export function useNotificationSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState(false);
@@ -47,9 +43,13 @@ export function useNotificationSettings() {
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const request = useRef<AbortController | null>(null);
   const pending = useRef(false);
   const needsSync = useRef(false);
+  const pullActive = useRef<"empty" | "loaded" | null>(null);
+  const isLocked = () =>
+    pending.current || needsSync.current || pullActive.current !== null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,10 +68,18 @@ export function useNotificationSettings() {
         setUncertain(false);
       } catch {
         if (controller.signal.aborted) return;
+        // 저장 실패 후에는 서버값을 확인할 때까지 편집 잠금을 유지한다.
         if (needsSync.current) {
           retryTimer = setTimeout(() => void load(), 5000);
+        } else if (pullActive.current === "loaded") {
+          setToast("알림 설정을 불러오지 못했어요.");
         } else {
           setError(true);
+        }
+      } finally {
+        if (!controller.signal.aborted && pullActive.current !== null) {
+          pullActive.current = null;
+          setRefreshing(false);
         }
       }
     };
@@ -88,14 +96,7 @@ export function useNotificationSettings() {
     master = allEnabled
   ) {
     const signal = request.current?.signal;
-    if (
-      !settings ||
-      pending.current ||
-      needsSync.current ||
-      !signal ||
-      signal.aborted
-    )
-      return false;
+    if (!settings || isLocked() || !signal || signal.aborted) return false;
     pending.current = true;
     setSaving(true);
     setSettings(next);
@@ -120,7 +121,7 @@ export function useNotificationSettings() {
         setAllEnabled(allEnabled);
         needsSync.current = true;
         setUncertain(true);
-        setToast("");
+        setToast("알림 설정을 저장하지 못했어요.");
         setAttempt((value) => value + 1);
       }
       return false;
@@ -136,26 +137,24 @@ export function useNotificationSettings() {
     error,
     saving,
     uncertain,
-    reminderTime: parseReminderTime(settings?.quoteReminderTime ?? null),
-    draftTime,
-    toast,
-    retry: () => {
+    refreshing,
+    refresh: () => {
+      if (isLocked() || draftTime || (!settings && !error)) return;
+      pullActive.current = settings ? "loaded" : "empty";
+      setRefreshing(true);
       setError(false);
       setAttempt((value) => value + 1);
     },
+    reminderTime: parseReminderTime(settings?.quoteReminderTime ?? null),
+    draftTime,
+    toast,
     toggleAll: () => {
-      if (!settings || pending.current || needsSync.current) return;
+      if (!settings || isLocked()) return;
       const enabled = !allEnabled;
+      const next = { ...settings };
+      for (const key of MASTER_SETTING_KEYS) next[key] = enabled;
       return save(
-        {
-          ...settings,
-          groupEnabled: enabled,
-          friendEnabled: enabled,
-          tagEnabled: enabled,
-          pokeEnabled: enabled,
-          likeEnabled: enabled,
-          quoteReminderEnabled: enabled,
-        },
+        next,
         enabled ? "전체 알림이 켜졌습니다." : "전체 알림이 꺼졌어요.",
         enabled
       );
@@ -163,8 +162,7 @@ export function useNotificationSettings() {
     selectItem: (key: NotificationKey) => {
       if (
         !settings ||
-        pending.current ||
-        needsSync.current ||
+        isLocked() ||
         (!allEnabled && key !== "marketingEnabled")
       )
         return;
@@ -175,25 +173,19 @@ export function useNotificationSettings() {
       return save({ ...settings, [key]: !settings[key] });
     },
     updateTime: (value: Partial<ReminderTime>) => {
-      if (!pending.current && !needsSync.current)
+      if (!isLocked())
         setDraftTime((current) => current && { ...current, ...value });
     },
     cancelPicker: () => {
       if (!pending.current) setDraftTime(null);
     },
     finishPicker: async () => {
-      if (!settings || !draftTime || pending.current || needsSync.current)
-        return;
-      const hour =
-        (draftTime.hour % 12) + (draftTime.meridiem === "오후" ? 12 : 0);
-      const quoteReminderTime = [hour, draftTime.minute]
-        .map((value) => String(value).padStart(2, "0"))
-        .join(":");
+      if (!settings || !draftTime || isLocked()) return;
       if (
         await save({
           ...settings,
           quoteReminderEnabled: true,
-          quoteReminderTime,
+          quoteReminderTime: serializeReminderTime(draftTime),
         })
       )
         setDraftTime(null);

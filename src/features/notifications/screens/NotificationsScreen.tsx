@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -9,6 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import { ToastMessage } from "@/components/ToastMessage";
 import { NOTIFICATION_FILTERS } from "../constants/notificationTypes";
 import { NotificationRow } from "../components/NotificationRow";
@@ -88,24 +90,15 @@ export function NotificationsScreen() {
         )}
         ListEmptyComponent={
           state.loading ? (
-            <View style={styles.empty}>
-              <AppText
-                accessibilityRole="progressbar"
-                style={styles.emptyTitle}
-              >
-                알림을 불러오는 중이에요
-              </AppText>
-            </View>
-          ) : state.error ? (
-            <View style={styles.empty}>
-              <AppText style={styles.emptyTitle}>
-                알림을 불러오지 못했어요
-              </AppText>
-              <Pressable accessibilityRole="button" onPress={state.retry}>
-                <AppText style={styles.emptySub}>다시 시도</AppText>
-              </Pressable>
-            </View>
-          ) : (
+            state.refreshing ? undefined : (
+              <View style={styles.empty}>
+                <ActivityIndicator
+                  accessibilityLabel="알림을 불러오는 중이에요"
+                  color={colors.primary}
+                />
+              </View>
+            )
+          ) : state.error ? undefined : (
             <View style={styles.empty}>
               <AppText style={styles.emptyTitle}>도착한 알림이 없어요</AppText>
               <AppText style={styles.emptySub}>

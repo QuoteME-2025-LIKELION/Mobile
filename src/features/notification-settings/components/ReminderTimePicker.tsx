@@ -1,18 +1,27 @@
-import { useRef, type ComponentRef } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ToastMessage } from "@/components/ToastMessage";
 import { AppText } from "@/components/AppText";
+import { usePickerScroll } from "@/components/hooks/usePickerScroll";
+import { colors } from "@/styles/theme";
 import {
   HOURS,
   MINUTES,
   type ReminderTime,
 } from "../constants/notificationOptions";
 import { styles } from "./ReminderTimePicker.styles";
+// 서버에 저장된 분을 포함한 알림 시간 선택과 저장 상태를 시트에 표시한다.
 export function ReminderTimePicker({
   time,
   saving = false,
-  doneLabel = "완료",
+  progressLabel = "알림 설정을 저장하는 중이에요",
   toast,
   onCloseToast,
   onChange,
@@ -21,7 +30,7 @@ export function ReminderTimePicker({
 }: {
   time: ReminderTime;
   saving?: boolean;
-  doneLabel?: string;
+  progressLabel?: string;
   toast?: string;
   onCloseToast?: () => void;
   onChange: (value: Partial<ReminderTime>) => void;
@@ -88,10 +97,16 @@ export function ReminderTimePicker({
             <Pressable
               accessibilityRole="button"
               disabled={saving}
+              accessibilityLabel={saving ? progressLabel : undefined}
+              accessibilityState={{ disabled: saving, busy: saving }}
               onPress={onDone}
               style={styles.done}
             >
-              <AppText style={styles.doneText}>{doneLabel}</AppText>
+              {saving ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <AppText style={styles.doneText}>완료</AppText>
+              )}
             </Pressable>
           </ScrollView>
           {toast && <ToastMessage message={toast} onClose={onCloseToast} />}
@@ -100,6 +115,7 @@ export function ReminderTimePicker({
     </Modal>
   );
 }
+// 콘텐츠 크기를 알게 되면 현재 선택값을 열 가운데에 맞춘다.
 function TimeColumn({
   label,
   disabled,
@@ -115,12 +131,9 @@ function TimeColumn({
   onSelect: (value: string | number) => void;
   suffix: string;
 }) {
-  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { ref, scrollToIndex } = usePickerScroll();
   const center = (value: string | number, animated = false) =>
-    ref.current?.scrollTo({
-      y: Math.max(0, values.indexOf(value)) * 44,
-      animated,
-    });
+    scrollToIndex(Math.max(0, values.indexOf(value)), animated);
   return (
     <ScrollView
       ref={ref}

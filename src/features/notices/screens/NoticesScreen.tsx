@@ -1,7 +1,14 @@
 import { ToastMessage } from "@/components/ToastMessage";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useNotices } from "../hooks/useNotices";
 import { styles } from "./NoticesScreen.styles";
@@ -25,9 +32,13 @@ export function NoticesScreen() {
         }
       >
         {notices.loading ? (
-          <AppText accessibilityRole="progressbar" style={styles.loading}>
-            공지사항을 불러오는 중입니다.
-          </AppText>
+          notices.refreshing ? null : (
+            <ActivityIndicator
+              accessibilityLabel="공지사항을 불러오는 중입니다."
+              color={colors.primary}
+              style={styles.loading}
+            />
+          )
         ) : notices.error ? null : (
           <>
             <View style={styles.top}>

@@ -15,6 +15,7 @@ import {
   type ProfileImage,
 } from "../utils/profileInput";
 
+// 현재 프로필과 편집 초안을 관리하고 저장 결과를 화면에 반영한다.
 export function useProfileCenter({
   selectImage = pickProfileImage,
 }: { selectImage?: () => Promise<ProfileImage | null> } = {}) {

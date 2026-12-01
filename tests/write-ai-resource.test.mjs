@@ -92,6 +92,38 @@ test("429 is exhausted, unknown usage stays unavailable, malformed text is never
   assert.equal(unavailable.getSnapshot().usageStatus, "error");
   assert.ok(await unavailable.generate(original));
 });
+test("failed regeneration preserves recommendations only for the same draft", async () => {
+  for (const status of [503, 429]) {
+    let failure;
+    let calls = 0;
+    const resource = createAiResource({
+      getUsage: async () => ({ used: 0, remaining: 1, limit: 1 }),
+      generate: async () => {
+        calls++;
+        if (failure) throw failure;
+        return { summaries: ["유지할 추천 문장"] };
+      },
+    });
+    await resource.loadUsage();
+    await resource.generate(original);
+    failure = new ApiError(status);
+    const pending = resource.generate(original, true);
+    assert.deepEqual(resource.getSnapshot().recommendations, []);
+    await pending;
+    assert.equal(
+      resource.getSnapshot().status,
+      status === 429 ? "exhausted" : "error"
+    );
+    assert.deepEqual(resource.getSnapshot().recommendations, [
+      "유지할 추천 문장",
+    ]);
+    await resource.generate(original);
+    assert.equal(calls, 2);
+    await resource.generate(`${original} 새 원문`, true);
+    assert.deepEqual(resource.getSnapshot().recommendations, []);
+  }
+});
+
 test("concurrent taps create one generation; disposal ignores an old result", async () => {
   let release,
     calls = 0;

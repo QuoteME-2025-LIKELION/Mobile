@@ -14,8 +14,6 @@ import { styles } from "./QuoteTagsScreen.styles";
 import { FriendTagSelector } from "@/features/write/components/FriendTagSelector";
 import { WriteAction } from "@/features/write/components/WriteAction";
 import { ToastMessage } from "@/components/ToastMessage";
-import { QuoteShareImage } from "@/features/quote-share/QuoteShareImage";
-import { useQuoteImageShare } from "@/features/quote-share/useQuoteImageShare";
 import { useQuoteTags } from "../hooks/useQuoteTags";
 
 export function QuoteTagsScreen({
@@ -27,7 +25,6 @@ export function QuoteTagsScreen({
   quoteId: number;
   fromFeed: boolean;
 }) {
-  const share = useQuoteImageShare();
   const form = useQuoteTags(date, quoteId, fromFeed);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
 
@@ -83,21 +80,7 @@ export function QuoteTagsScreen({
           <TodayQuote
             quote={form.details.card}
             date={date}
-            onShare={
-              share.available
-                ? () => {
-                    const card = form.details?.card;
-                    if (card)
-                      share.open({
-                        date,
-                        content: card.content,
-                        authorName: card.nickname,
-                        authorBirthYear: card.birthYear,
-                        taggedNames: card.tags,
-                      });
-                  }
-                : undefined
-            }
+            showShare={false}
             tagMenuOpen={tagMenuOpen}
             onTagMenuChange={setTagMenuOpen}
           />
@@ -124,19 +107,12 @@ export function QuoteTagsScreen({
           </View>
         )}
       </ScrollView>
-      {share.quote && (
-        <QuoteShareImage
-          quote={share.quote}
-          onReady={share.share}
-          onError={share.fail}
-        />
-      )}
       <ToastMessage
-        message={share.toast || form.toast}
+        message={form.toast}
         errorMessage={
           form.data === "error" ? "태그 정보를 불러오지 못했어요." : ""
         }
-        onClose={share.toast ? share.closeToast : form.closeToast}
+        onClose={form.closeToast}
       />
     </SafeAreaView>
   );

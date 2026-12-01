@@ -29,6 +29,23 @@ export type ReminderTime = {
 };
 export const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
 export const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
+// 서버의 24시간 값을 선택 시트의 오전·오후 값으로 변환한다.
+export function parseReminderTime(value: string | null): ReminderTime {
+  const [hour, minute] = (value ?? "10:00").split(":").map(Number);
+  return {
+    meridiem: hour < 12 ? "오전" : "오후",
+    hour: hour % 12 || 12,
+    minute,
+  };
+}
+
+// 자정과 정오를 구분해 선택값을 서버의 시간 형식으로 변환한다.
+export function serializeReminderTime(time: ReminderTime) {
+  const hour = (time.hour % 12) + (time.meridiem === "오후" ? 12 : 0);
+  return [hour, time.minute]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+}
 export function formatReminderTime(time: ReminderTime) {
   return `${time.meridiem} ${time.hour}:${String(time.minute).padStart(2, "0")}`;
 }

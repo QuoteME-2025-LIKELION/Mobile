@@ -2,6 +2,7 @@ import { StyleSheet } from "react-native";
 import { colors } from "@/styles/theme";
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.secondary },
+  scroll: { flex: 1 },
   list: { paddingTop: 48, paddingHorizontal: 24, paddingBottom: 60 },
   master: {
     minHeight: 46,

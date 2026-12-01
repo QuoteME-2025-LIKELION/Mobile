@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,22 +23,29 @@ function GroupStepButton({
   label,
   onPress,
   disabled,
+  busy = false,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  busy?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy }}
       disabled={disabled}
       onPress={onPress}
       style={[styles.button, disabled && styles.disabled]}
     >
-      <AppText style={[styles.buttonLabel, disabled && styles.disabledText]}>
-        {label}
-      </AppText>
+      {busy ? (
+        <ActivityIndicator color={colors.primary} />
+      ) : (
+        <AppText style={[styles.buttonLabel, disabled && styles.disabledText]}>
+          {label}
+        </AppText>
+      )}
     </Pressable>
   );
 }
@@ -226,7 +234,8 @@ export function CreateGroupScreen() {
         <View style={styles.actions}>
           {step === 1 ? (
             <GroupStepButton
-              label={busy ? "확인 중" : "다음으로"}
+              label="다음으로"
+              busy={busy}
               disabled={!trimmedName || busy}
               onPress={() => void nextFromName()}
             />

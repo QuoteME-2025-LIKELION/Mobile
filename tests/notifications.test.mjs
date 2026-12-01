@@ -37,7 +37,7 @@ async function environment() {
       "export const Redirect='Redirect';export const useLocalSearchParams=()=>globalThis.__notifications.params;export const router={canGoBack:()=>globalThis.__notifications.canGoBack,back:()=>globalThis.__notifications.routes.push('back'),replace:path=>globalThis.__notifications.routes.push(['replace',path]),push:path=>globalThis.__notifications.routes.push(['push',path])};"
     ),
     "react-native": url(
-      "export const View='View',Pressable='Pressable',FlatList='FlatList',RefreshControl='RefreshControl',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
+      "export const ActivityIndicator='ActivityIndicator',View='View',Pressable='Pressable',FlatList='FlatList',RefreshControl='RefreshControl',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
     ),
     "react-native-safe-area-context": url(
       "export const SafeAreaView='SafeAreaView';"
@@ -136,7 +136,7 @@ const reminder = {
   createDate: "2026-11-30T09:00:00",
 };
 
-test("server filters and retries ignore superseded responses", async () => {
+test("server filters and pull-to-refresh ignore superseded responses", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -158,8 +158,9 @@ test("server filters and retries ignore superseded responses", async () => {
   requests[0].resolve([reminder]);
   await settle();
   assert.equal(render().error, true);
-  render().retry();
-  assert.equal(render().loading, true);
+  assert.equal(render().toast, "알림을 불러오지 못했어요.");
+  render().refresh();
+  assert.equal(render().refreshing, true);
   requests[2].resolve([{ ...reminder, type: "TAG_REQUEST" }]);
   await settle();
   assert.equal(render().notifications[0].category, "TAG");
@@ -203,6 +204,37 @@ test("unread taps are deduplicated and navigation waits for successful read", as
   h.canGoBack = false;
   render().close();
   assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
+});
+
+test("notification lookup failure shows a toast and leaves pull-to-refresh available", async () => {
+  const { load } = await environment();
+  const {
+    module: { NotificationsScreen },
+  } = await load("features/notifications/screens/NotificationsScreen.tsx");
+  const { h, render } = harness(NotificationsScreen);
+  h.request = async () => {
+    throw new Error("offline");
+  };
+  render();
+  await settle();
+
+  const tree = render();
+  const list = nodes(tree).find((node) => node.type === "FlatList");
+  const toast = nodes(tree).find((node) => node.type === "ToastMessage");
+  assert.equal(list.props.ListEmptyComponent, undefined);
+  assert.equal(toast.props.message, "알림을 불러오지 못했어요.");
+
+  h.request = async () => [];
+  list.props.refreshControl.props.onRefresh();
+  render();
+  await settle();
+  const recoveredList = nodes(render()).find(
+    (node) => node.type === "FlatList"
+  );
+  assert.match(
+    text(recoveredList.props.ListEmptyComponent),
+    /도착한 알림이 없어요/
+  );
 });
 
 test("list exposes four filters, the empty state and wrapping row text", async () => {

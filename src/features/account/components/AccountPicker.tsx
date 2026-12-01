@@ -1,7 +1,15 @@
-import { useRef, type ComponentRef } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { usePickerScroll } from "@/components/hooks/usePickerScroll";
+import { colors } from "@/styles/theme";
 import { GENDER_OPTIONS, type Gender } from "../constants/accountOptions";
 import { styles } from "./AccountPicker.styles";
 
@@ -17,6 +25,7 @@ type Props = {
   saving?: boolean;
   error?: string;
 };
+// 성별과 출생연도 초안을 고르고 완료를 눌렀을 때 저장을 요청한다.
 export function AccountPicker({
   sheet,
   gender,
@@ -30,10 +39,9 @@ export function AccountPicker({
   error,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const yearList = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { ref: yearList, scrollToIndex } = usePickerScroll();
   const centerYear = (year: number | null, animated = false) => {
-    const index = year === null ? -1 : years.indexOf(year);
-    if (index >= 0) yearList.current?.scrollTo({ y: index * 44, animated });
+    if (year !== null) scrollToIndex(years.indexOf(year), animated);
   };
   return (
     <Modal
@@ -121,12 +129,16 @@ export function AccountPicker({
             <Pressable
               accessibilityRole="button"
               disabled={saving}
+              accessibilityLabel="완료"
+              accessibilityState={{ disabled: saving, busy: saving }}
               onPress={onDone}
               style={styles.done}
             >
-              <AppText style={styles.doneLabel}>
-                {saving ? "저장 중…" : "완료"}
-              </AppText>
+              {saving ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <AppText style={styles.doneLabel}>완료</AppText>
+              )}
             </Pressable>
           </ScrollView>
         </View>

@@ -5,6 +5,7 @@ export const GENDER_OPTIONS = [
 ] as const;
 export type Gender = (typeof GENDER_OPTIONS)[number]["value"];
 export const MIN_BIRTH_YEAR = 1900;
+// 현재 연도부터 최소 출생연도까지 선택 목록을 만든다.
 export function getBirthYears(currentYear = new Date().getFullYear()) {
   return Array.from(
     { length: currentYear - MIN_BIRTH_YEAR + 1 },
