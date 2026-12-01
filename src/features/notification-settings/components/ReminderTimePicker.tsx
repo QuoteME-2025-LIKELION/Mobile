@@ -1,4 +1,3 @@
-import { useRef, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -10,6 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ToastMessage } from "@/components/ToastMessage";
 import { AppText } from "@/components/AppText";
+import { usePickerScroll } from "@/components/hooks/usePickerScroll";
 import { colors } from "@/styles/theme";
 import {
   HOURS,
@@ -129,12 +129,9 @@ function TimeColumn({
   onSelect: (value: string | number) => void;
   suffix: string;
 }) {
-  const ref = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { ref, scrollToIndex } = usePickerScroll();
   const center = (value: string | number, animated = false) =>
-    ref.current?.scrollTo({
-      y: Math.max(0, values.indexOf(value)) * 44,
-      animated,
-    });
+    scrollToIndex(Math.max(0, values.indexOf(value)), animated);
   return (
     <ScrollView
       ref={ref}

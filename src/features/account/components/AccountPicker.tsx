@@ -1,4 +1,3 @@
-import { useRef, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -9,6 +8,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { usePickerScroll } from "@/components/hooks/usePickerScroll";
 import { colors } from "@/styles/theme";
 import { GENDER_OPTIONS, type Gender } from "../constants/accountOptions";
 import { styles } from "./AccountPicker.styles";
@@ -38,10 +38,9 @@ export function AccountPicker({
   error,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const yearList = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { ref: yearList, scrollToIndex } = usePickerScroll();
   const centerYear = (year: number | null, animated = false) => {
-    const index = year === null ? -1 : years.indexOf(year);
-    if (index >= 0) yearList.current?.scrollTo({ y: index * 44, animated });
+    if (year !== null) scrollToIndex(years.indexOf(year), animated);
   };
   return (
     <Modal

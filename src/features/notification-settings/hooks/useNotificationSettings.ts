@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { session } from "@/features/auth/services/session";
 import {
+  parseReminderTime,
+  serializeReminderTime,
   type NotificationKey,
   type ReminderTime,
 } from "../constants/notificationOptions";
@@ -15,26 +17,19 @@ type Settings = Record<
 
 const path = "/api/notifications/settings";
 
-function parseReminderTime(value: string | null): ReminderTime {
-  const [hour, minute] = (value ?? "10:00").split(":").map(Number);
-  return {
-    meridiem: hour < 12 ? "오전" : "오후",
-    hour: hour % 12 || 12,
-    minute,
-  };
-}
+const MASTER_SETTING_KEYS = [
+  "groupEnabled",
+  "friendEnabled",
+  "tagEnabled",
+  "pokeEnabled",
+  "likeEnabled",
+  "quoteReminderEnabled",
+] as const satisfies readonly (keyof Settings)[];
 
+// 일부 항목만 켜진 상태에서는 사용자가 마지막에 정한 전체 설정을 유지한다.
 function getMasterState(settings: Settings, previous: boolean) {
-  const values = [
-    settings.groupEnabled,
-    settings.friendEnabled,
-    settings.tagEnabled,
-    settings.pokeEnabled,
-    settings.likeEnabled,
-    settings.quoteReminderEnabled,
-  ];
-  if (values.every((value) => value === true)) return true;
-  if (values.every((value) => value === false)) return false;
+  if (MASTER_SETTING_KEYS.every((key) => settings[key] === true)) return true;
+  if (MASTER_SETTING_KEYS.every((key) => settings[key] === false)) return false;
   return previous;
 }
 
@@ -142,16 +137,10 @@ export function useNotificationSettings() {
     toggleAll: () => {
       if (!settings || pending.current || needsSync.current) return;
       const enabled = !allEnabled;
+      const next = { ...settings };
+      for (const key of MASTER_SETTING_KEYS) next[key] = enabled;
       return save(
-        {
-          ...settings,
-          groupEnabled: enabled,
-          friendEnabled: enabled,
-          tagEnabled: enabled,
-          pokeEnabled: enabled,
-          likeEnabled: enabled,
-          quoteReminderEnabled: enabled,
-        },
+        next,
         enabled ? "전체 알림이 켜졌습니다." : "전체 알림이 꺼졌어요.",
         enabled
       );
@@ -180,16 +169,11 @@ export function useNotificationSettings() {
     finishPicker: async () => {
       if (!settings || !draftTime || pending.current || needsSync.current)
         return;
-      const hour =
-        (draftTime.hour % 12) + (draftTime.meridiem === "오후" ? 12 : 0);
-      const quoteReminderTime = [hour, draftTime.minute]
-        .map((value) => String(value).padStart(2, "0"))
-        .join(":");
       if (
         await save({
           ...settings,
           quoteReminderEnabled: true,
-          quoteReminderTime,
+          quoteReminderTime: serializeReminderTime(draftTime),
         })
       )
         setDraftTime(null);
