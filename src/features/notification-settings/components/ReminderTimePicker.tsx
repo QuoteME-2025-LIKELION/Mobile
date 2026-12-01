@@ -1,8 +1,16 @@
 import { useRef, type ComponentRef } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ToastMessage } from "@/components/ToastMessage";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import {
   HOURS,
   MINUTES,
@@ -12,7 +20,7 @@ import { styles } from "./ReminderTimePicker.styles";
 export function ReminderTimePicker({
   time,
   saving = false,
-  doneLabel = "완료",
+  progressLabel = "알림 설정을 저장하는 중이에요",
   toast,
   onCloseToast,
   onChange,
@@ -21,7 +29,7 @@ export function ReminderTimePicker({
 }: {
   time: ReminderTime;
   saving?: boolean;
-  doneLabel?: string;
+  progressLabel?: string;
   toast?: string;
   onCloseToast?: () => void;
   onChange: (value: Partial<ReminderTime>) => void;
@@ -88,10 +96,16 @@ export function ReminderTimePicker({
             <Pressable
               accessibilityRole="button"
               disabled={saving}
+              accessibilityLabel={saving ? progressLabel : undefined}
+              accessibilityState={{ disabled: saving, busy: saving }}
               onPress={onDone}
               style={styles.done}
             >
-              <AppText style={styles.doneText}>{doneLabel}</AppText>
+              {saving ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <AppText style={styles.doneText}>완료</AppText>
+              )}
             </Pressable>
           </ScrollView>
           {toast && <ToastMessage message={toast} onClose={onCloseToast} />}

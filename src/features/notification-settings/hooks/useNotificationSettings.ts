@@ -120,7 +120,7 @@ export function useNotificationSettings() {
         setAllEnabled(allEnabled);
         needsSync.current = true;
         setUncertain(true);
-        setToast("");
+        setToast("알림 설정을 저장하지 못했어요.");
         setAttempt((value) => value + 1);
       }
       return false;
