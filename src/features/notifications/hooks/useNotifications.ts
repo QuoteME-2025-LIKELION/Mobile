@@ -44,7 +44,7 @@ export function useNotifications() {
     const controller = new AbortController();
     const finish = (items: NotificationItem[] | null) => {
       if (controller.signal.aborted) return;
-      if (!items && pullActive.current) setToast("알림을 불러오지 못했어요.");
+      if (!items) setToast("알림을 불러오지 못했어요.");
       pullActive.current = false;
       setRefreshing(false);
       setResult((previous) => {
@@ -162,6 +162,5 @@ export function useNotifications() {
     openItem,
     closeToast: () => setToast(""),
     close: () => (router.canGoBack() ? router.back() : router.replace("/home")),
-    retry: () => setAttempt((value) => value + 1),
   };
 }

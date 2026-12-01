@@ -98,16 +98,7 @@ export function NotificationsScreen() {
                 />
               </View>
             )
-          ) : state.error ? (
-            <View style={styles.empty}>
-              <AppText style={styles.emptyTitle}>
-                알림을 불러오지 못했어요
-              </AppText>
-              <Pressable accessibilityRole="button" onPress={state.retry}>
-                <AppText style={styles.emptySub}>다시 시도</AppText>
-              </Pressable>
-            </View>
-          ) : (
+          ) : state.error ? undefined : (
             <View style={styles.empty}>
               <AppText style={styles.emptyTitle}>도착한 알림이 없어요</AppText>
               <AppText style={styles.emptySub}>
