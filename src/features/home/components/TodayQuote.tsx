@@ -11,6 +11,7 @@ type Props = {
   date?: string;
   onEditTags?: () => void;
   onShare?: () => void;
+  showShare?: boolean;
   onBookmark?: () => void;
   bookmarkPending?: boolean;
   tagMenuOpen: boolean;
@@ -22,6 +23,7 @@ export function TodayQuote({
   date,
   onEditTags,
   onShare,
+  showShare = true,
   onBookmark,
   bookmarkPending,
   tagMenuOpen,
@@ -135,11 +137,13 @@ export function TodayQuote({
                     : require("@/assets/images/feed/own-bookmark-outline.svg")
                 }
               />
-              <FeedIcon
-                label="내 명언 공유하기"
-                onPress={onShare}
-                source={require("@/assets/images/feed/own-share.svg")}
-              />
+              {showShare && (
+                <FeedIcon
+                  label="내 명언 공유하기"
+                  onPress={onShare}
+                  source={require("@/assets/images/feed/own-share.svg")}
+                />
+              )}
             </View>
           </>
         )}
