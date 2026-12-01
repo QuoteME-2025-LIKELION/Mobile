@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -91,11 +92,18 @@ export function AccountDeleteScreen() {
             }}
             style={styles.deleteButton}
           >
-            <AppText
-              style={[styles.deleteLabel, !form.validReasons && styles.invalid]}
-            >
-              {form.pending ? "계정 삭제 중…" : "계정 삭제"}
-            </AppText>
+            {form.pending ? (
+              <ActivityIndicator color={colors.red} />
+            ) : (
+              <AppText
+                style={[
+                  styles.deleteLabel,
+                  !form.validReasons && styles.invalid,
+                ]}
+              >
+                계정 삭제
+              </AppText>
+            )}
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

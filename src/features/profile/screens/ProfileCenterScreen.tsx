@@ -233,16 +233,22 @@ export function ProfileCenterScreen(
             accessibilityRole="button"
             accessibilityState={{
               disabled: disabled,
+              busy: saving,
             }}
+            accessibilityLabel={editing ? "저장하기" : "편집하기"}
             disabled={disabled}
             onPress={editing ? () => void save() : beginEditing}
             style={[styles.button, disabled && styles.disabledButton]}
           >
-            <AppText
-              style={[styles.buttonText, disabled && styles.disabledText]}
-            >
-              {saving ? "저장 중…" : editing ? "저장하기" : "편집하기"}
-            </AppText>
+            {saving ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <AppText
+                style={[styles.buttonText, disabled && styles.disabledText]}
+              >
+                {editing ? "저장하기" : "편집하기"}
+              </AppText>
+            )}
           </Pressable>
         </View>
         <ToastMessage

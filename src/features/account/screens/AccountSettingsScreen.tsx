@@ -112,12 +112,20 @@ export function AccountSettingsScreen() {
         <View style={styles.bottomActions}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="로그아웃"
+            accessibilityState={{
+              disabled: account.logoutPending,
+              busy: account.logoutPending,
+            }}
+            disabled={account.logoutPending}
             onPress={account.openLogout}
             style={styles.action}
           >
-            <AppText style={styles.actionLabel}>
-              {account.logoutPending ? "로그아웃 중…" : "로그아웃"}
-            </AppText>
+            {account.logoutPending ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <AppText style={styles.actionLabel}>로그아웃</AppText>
+            )}
           </Pressable>
           <Pressable
             accessibilityRole="button"

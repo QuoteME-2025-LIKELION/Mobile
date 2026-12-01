@@ -280,7 +280,8 @@ export function WriteScreen() {
                     disabled={publishing}
                   />
                   <WriteAction
-                    title={publishing ? "게시 중…" : "게시하기"}
+                    title="게시하기"
+                    busy={publishing}
                     onPress={publish}
                     disabled={publishing || friendsStatus !== "success"}
                   />

@@ -1,7 +1,15 @@
 import { useRef, type ComponentRef } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import { GENDER_OPTIONS, type Gender } from "../constants/accountOptions";
 import { styles } from "./AccountPicker.styles";
 
@@ -121,12 +129,16 @@ export function AccountPicker({
             <Pressable
               accessibilityRole="button"
               disabled={saving}
+              accessibilityLabel="완료"
+              accessibilityState={{ disabled: saving, busy: saving }}
               onPress={onDone}
               style={styles.done}
             >
-              <AppText style={styles.doneLabel}>
-                {saving ? "저장 중…" : "완료"}
-              </AppText>
+              {saving ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <AppText style={styles.doneLabel}>완료</AppText>
+              )}
             </Pressable>
           </ScrollView>
         </View>

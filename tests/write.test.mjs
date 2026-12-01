@@ -435,7 +435,7 @@ test("tag UI uses image sources with Q fallback and web search with clear/refocu
 });
 
 const modalNative =
-  url(`export {Pressable,ScrollView,StyleSheet,View} from ${JSON.stringify(nativeUrl)};
+  url(`export {ActivityIndicator,Pressable,ScrollView,StyleSheet,View} from ${JSON.stringify(nativeUrl)};
 export const Modal='Modal';export const Animated={View:'Animated.View',
  Value:class {interpolate(config){return config.outputRange;}stopAnimation(){}setValue(){}},
  timing:(value,config)=>({start:callback=>{globalThis.__dialogAnimations.push({config,finish:()=>callback?.({finished:true})});}})};`);
@@ -1047,10 +1047,16 @@ test("async confirmation stays visible and blocks dismissal while a request is p
   const pending = harness(ConfirmDialog, {
     ...props,
     busy: true,
-    confirmLabel: "요청 중…",
   }).render();
   assert.equal(pending.props.visible, true);
-  assert.equal(confirmButton(pending, "요청 중…").props.disabled, true);
+  const pendingButton = find(
+    pending,
+    (node) =>
+      node.type === "Pressable" && node.props.accessibilityLabel === "요청하기"
+  );
+  assert.equal(pendingButton.props.disabled, true);
+  assert.equal(pendingButton.props.accessibilityState.busy, true);
+  assert.ok(find(pendingButton, (node) => node.type === "ActivityIndicator"));
   pending.props.onRequestClose();
   assert.equal(closed, 0);
   assert.equal(globalThis.__dialogAnimations.length, 0);

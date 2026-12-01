@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Modal,
   Pressable,
@@ -9,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import { styles } from "./ConfirmDialog.styles";
 type Props = {
   visible: boolean;
@@ -138,15 +140,20 @@ export function ConfirmDialog({
               <Pressable
                 accessibilityRole="button"
                 disabled={disabled}
+                accessibilityLabel={confirmLabel}
                 accessibilityState={{ disabled, busy }}
                 onPress={disabled ? undefined : confirm}
                 style={styles.button}
               >
-                <AppText
-                  style={[styles[confirmTone], disabled && styles.disabled]}
-                >
-                  {confirmLabel}
-                </AppText>
+                {busy ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : (
+                  <AppText
+                    style={[styles[confirmTone], disabled && styles.disabled]}
+                  >
+                    {confirmLabel}
+                  </AppText>
+                )}
               </Pressable>
             </View>
           </ScrollView>

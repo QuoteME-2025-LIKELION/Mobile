@@ -1,6 +1,7 @@
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -53,6 +54,12 @@ export function ProfileSetupScreen(
     handleBlur,
   } = useProfileSetup(options);
   const pending = picking || saving || exiting;
+  const actionLabel =
+    step === 3
+      ? image
+        ? "쿼트미 시작하기"
+        : "이미지 없이 시작하기"
+      : "다음으로";
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar style="dark" />
@@ -205,7 +212,9 @@ export function ProfileSetupScreen(
               accessibilityRole="button"
               accessibilityState={{
                 disabled: pending || (step < 3 && !valid),
+                busy: saving,
               }}
+              accessibilityLabel={actionLabel}
               disabled={pending || (step < 3 && !valid)}
               onPress={step === 3 ? () => void submit() : next}
               style={({ pressed }) => [
@@ -214,20 +223,18 @@ export function ProfileSetupScreen(
                 pressed && styles.pressed,
               ]}
             >
-              <AppText
-                style={[
-                  styles.buttonText,
-                  (pending || (step < 3 && !valid)) && styles.disabledText,
-                ]}
-              >
-                {saving
-                  ? "저장 중…"
-                  : step === 3
-                    ? image
-                      ? "쿼트미 시작하기"
-                      : "이미지 없이 시작하기"
-                    : "다음으로"}
-              </AppText>
+              {saving ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <AppText
+                  style={[
+                    styles.buttonText,
+                    (pending || (step < 3 && !valid)) && styles.disabledText,
+                  ]}
+                >
+                  {actionLabel}
+                </AppText>
+              )}
             </Pressable>
           </View>
         </ScrollView>

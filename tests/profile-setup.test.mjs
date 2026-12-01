@@ -99,7 +99,7 @@ for (const [from, to] of Object.entries({
   ),
   "expo-status-bar": url("export const StatusBar='StatusBar';"),
   "react-native": url(
-    "export const BackHandler={addEventListener:(name,callback)=>{globalThis.__profileHarness.hardwareBack=callback;return {remove(){}};}},Keyboard={dismiss:()=>{}},Platform={OS:'android'},StyleSheet={create:value=>value};export const KeyboardAvoidingView='KeyboardAvoidingView',Pressable='Pressable',ScrollView='ScrollView',TextInput='TextInput',View='View';"
+    "export const BackHandler={addEventListener:(name,callback)=>{globalThis.__profileHarness.hardwareBack=callback;return {remove(){}};}},Keyboard={dismiss:()=>{}},Platform={OS:'android'},StyleSheet={create:value=>value};export const ActivityIndicator='ActivityIndicator',KeyboardAvoidingView='KeyboardAvoidingView',Pressable='Pressable',ScrollView='ScrollView',TextInput='TextInput',View='View';"
   ),
   "react-native-safe-area-context": url(
     "export const SafeAreaView='SafeAreaView';"

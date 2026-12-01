@@ -263,7 +263,7 @@ export function HomeScreen({
           title={`${tagTarget.nickname}님의 명언에\n태그를 요청할까요?`}
           description=""
           dismissLabel="취소"
-          confirmLabel={tagPending ? "요청 중…" : "요청하기"}
+          confirmLabel="요청하기"
           confirmTone="primary"
           busy={tagPending}
           keepOpenOnConfirm
