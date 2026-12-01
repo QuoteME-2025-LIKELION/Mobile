@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { ToastMessage } from "@/components/ToastMessage";
 import {
@@ -18,9 +19,10 @@ export function NotificationSettingsScreen() {
       <ScreenHeader title="알림 설정" onBack={form.goBack} />
       {form.error ? null : !form.settings ? (
         <View style={styles.list}>
-          <AppText accessibilityRole="progressbar">
-            알림 설정을 불러오는 중이에요
-          </AppText>
+          <ActivityIndicator
+            accessibilityLabel="알림 설정을 불러오는 중이에요"
+            color={colors.primary}
+          />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>

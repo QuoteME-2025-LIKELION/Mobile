@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
-import { Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { colors } from "@/styles/theme";
 import { ToastMessage } from "@/components/ToastMessage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AccountHeader } from "../components/AccountHeader";
@@ -21,7 +22,10 @@ export function AccountSettingsScreen() {
             계정 정보
           </AppText>
           {account.loading ? (
-            <AppText>계정 정보를 불러오는 중이에요.</AppText>
+            <ActivityIndicator
+              accessibilityLabel="계정 정보를 불러오는 중이에요."
+              color={colors.primary}
+            />
           ) : null}
           <Pressable
             disabled={account.loading || account.loadError || account.saving}

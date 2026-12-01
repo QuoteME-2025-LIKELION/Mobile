@@ -37,7 +37,7 @@ async function environment() {
       "export const Redirect='Redirect';export const useLocalSearchParams=()=>globalThis.__notifications.params;export const router={canGoBack:()=>globalThis.__notifications.canGoBack,back:()=>globalThis.__notifications.routes.push('back'),replace:path=>globalThis.__notifications.routes.push(['replace',path]),push:path=>globalThis.__notifications.routes.push(['push',path])};"
     ),
     "react-native": url(
-      "export const View='View',Pressable='Pressable',FlatList='FlatList',RefreshControl='RefreshControl',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
+      "export const ActivityIndicator='ActivityIndicator',View='View',Pressable='Pressable',FlatList='FlatList',RefreshControl='RefreshControl',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
     ),
     "react-native-safe-area-context": url(
       "export const SafeAreaView='SafeAreaView';"

@@ -57,7 +57,10 @@ test("loads important and news notices from the server, showing three more at a 
 test("keeps server news bodies inline, formats dates, and handles empty and failed lists", async () => {
   const { h, render } = harness(NoticesScreen);
   h.request = async () => noticesData;
-  assert.match(text(render()), /불러오는 중/);
+  const loading = nodes(render()).find(
+    (node) => node.type === "ActivityIndicator"
+  );
+  assert.match(loading.props.accessibilityLabel, /불러오는 중/);
   await settle();
   const tree = render();
   assert.match(text(tree), /서버 본문\n• 다음 줄/);

@@ -106,10 +106,5 @@ export const styles = StyleSheet.create({
     fontWeight: "500",
     color: colors["grey-400"],
   },
-  loading: {
-    padding: 32,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors["grey-400"],
-  },
+  loading: { marginVertical: 32 },
 });
