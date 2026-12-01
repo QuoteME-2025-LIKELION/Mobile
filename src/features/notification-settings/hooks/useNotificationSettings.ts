@@ -43,9 +43,13 @@ export function useNotificationSettings() {
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const request = useRef<AbortController | null>(null);
   const pending = useRef(false);
   const needsSync = useRef(false);
+  const pullActive = useRef<"empty" | "loaded" | null>(null);
+  const isLocked = () =>
+    pending.current || needsSync.current || pullActive.current !== null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,8 +71,15 @@ export function useNotificationSettings() {
         // 저장 실패 후에는 서버값을 확인할 때까지 편집 잠금을 유지한다.
         if (needsSync.current) {
           retryTimer = setTimeout(() => void load(), 5000);
+        } else if (pullActive.current === "loaded") {
+          setToast("알림 설정을 불러오지 못했어요.");
         } else {
           setError(true);
+        }
+      } finally {
+        if (!controller.signal.aborted && pullActive.current !== null) {
+          pullActive.current = null;
+          setRefreshing(false);
         }
       }
     };
@@ -85,14 +96,7 @@ export function useNotificationSettings() {
     master = allEnabled
   ) {
     const signal = request.current?.signal;
-    if (
-      !settings ||
-      pending.current ||
-      needsSync.current ||
-      !signal ||
-      signal.aborted
-    )
-      return false;
+    if (!settings || isLocked() || !signal || signal.aborted) return false;
     pending.current = true;
     setSaving(true);
     setSettings(next);
@@ -133,11 +137,19 @@ export function useNotificationSettings() {
     error,
     saving,
     uncertain,
+    refreshing,
+    refresh: () => {
+      if (isLocked() || draftTime || (!settings && !error)) return;
+      pullActive.current = settings ? "loaded" : "empty";
+      setRefreshing(true);
+      setError(false);
+      setAttempt((value) => value + 1);
+    },
     reminderTime: parseReminderTime(settings?.quoteReminderTime ?? null),
     draftTime,
     toast,
     toggleAll: () => {
-      if (!settings || pending.current || needsSync.current) return;
+      if (!settings || isLocked()) return;
       const enabled = !allEnabled;
       const next = { ...settings };
       for (const key of MASTER_SETTING_KEYS) next[key] = enabled;
@@ -150,8 +162,7 @@ export function useNotificationSettings() {
     selectItem: (key: NotificationKey) => {
       if (
         !settings ||
-        pending.current ||
-        needsSync.current ||
+        isLocked() ||
         (!allEnabled && key !== "marketingEnabled")
       )
         return;
@@ -162,15 +173,14 @@ export function useNotificationSettings() {
       return save({ ...settings, [key]: !settings[key] });
     },
     updateTime: (value: Partial<ReminderTime>) => {
-      if (!pending.current && !needsSync.current)
+      if (!isLocked())
         setDraftTime((current) => current && { ...current, ...value });
     },
     cancelPicker: () => {
       if (!pending.current) setDraftTime(null);
     },
     finishPicker: async () => {
-      if (!settings || !draftTime || pending.current || needsSync.current)
-        return;
+      if (!settings || !draftTime || isLocked()) return;
       if (
         await save({
           ...settings,

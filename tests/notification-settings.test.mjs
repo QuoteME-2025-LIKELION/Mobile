@@ -111,6 +111,61 @@ test("a lost write response remains uncertain until server settings are read aga
   assert.equal(render().allEnabled, false);
   assert.deepEqual(render().settings, writes[0].body);
 });
+test("pull-to-refresh recovers the settings screen after a failed opening request", async () => {
+  const { h, render } = harness(NotificationSettingsScreen);
+  h.request = async () => {
+    throw new Error("offline");
+  };
+  render();
+  await settle();
+
+  const find = (type) => nodes(render()).find((node) => node.type === type);
+  const refresh = () => find("ScrollView").props.refreshControl;
+  assert.equal(
+    find("ToastMessage").props.errorMessage,
+    "알림 설정을 불러오지 못했어요."
+  );
+  assert.equal(refresh().props.refreshing, false);
+
+  h.request = async () => serverSettings;
+  refresh().props.onRefresh();
+  assert.equal(refresh().props.refreshing, true);
+  assert.equal(find("ActivityIndicator"), undefined);
+  assert.equal(find("ToastMessage").props.errorMessage, "");
+  await settle();
+  assert.equal(refresh().props.refreshing, false);
+  assert.match(text(render()), /전체 알림 허용/);
+});
+
+test("a failed pull keeps previously loaded settings and does not race a save", async () => {
+  const { h, render } = await loaded();
+  const requests = [];
+  h.request = (_path, options) =>
+    new Promise((resolve, reject) =>
+      requests.push({ options, resolve, reject })
+    );
+  render().refresh();
+  render().refresh();
+  await render().toggleAll();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].options.method, undefined);
+  assert.deepEqual(render().settings, serverSettings);
+
+  requests[0].reject(new Error("offline"));
+  await settle();
+  assert.equal(render().refreshing, false);
+  assert.equal(render().error, false);
+  assert.deepEqual(render().settings, serverSettings);
+  assert.equal(render().toast, "알림 설정을 불러오지 못했어요.");
+
+  const save = render().toggleAll();
+  render().refresh();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].options.method, "PUT");
+  requests[1].resolve(requests[1].options.body);
+  await save;
+});
+
 test("screen enables marketing when the other categories are off", async () => {
   const { render } = await loaded(NotificationSettingsScreen);
   const find = (label) =>
