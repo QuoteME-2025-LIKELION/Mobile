@@ -1,9 +1,13 @@
+import { AppText } from "@/components/AppText";
+import { ToastMessage } from "@/components/ToastMessage";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Clipboard,
   Easing,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -12,7 +16,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import appConfig from "../../../../app.json";
-import { AppText } from "@/components/AppText";
 import type { MyProfile } from "../types/homeTypes";
 import { styles } from "./HomeDrawer.styles";
 type Props = {
@@ -29,13 +32,15 @@ const MENU_ROUTES = {
 } as const;
 const MENU_ITEMS = ["친구 및 그룹", "계정 관리", "알림 설정", "공지사항"];
 
-// 웹 시안의 임시 주소. 실제 문의 주소 확정/복사 연결은 후속 작업.
+// 실제 문의 주소가 확정되면 교체한다.
 const CONTACT_EMAIL = "abc123456@gmail.com";
+const TERMS_PRIVACY_URL = process.env.EXPO_PUBLIC_TERMS_PRIVACY_URL?.trim();
 
 export function HomeDrawer({ visible, onClose, profile }: Props) {
   const insets = useSafeAreaInsets();
   const [progress] = useState(() => new Animated.Value(0));
   const closing = useRef(false);
+  const [toast, setToast] = useState("");
 
   useEffect(() => {
     if (visible) {
@@ -65,7 +70,32 @@ export function HomeDrawer({ visible, onClose, profile }: Props) {
     });
   };
 
-  const close = () => dismiss(onClose);
+  const close = () => {
+    setToast("");
+    dismiss(onClose);
+  };
+
+  const openTerms = async () => {
+    if (!TERMS_PRIVACY_URL) {
+      setToast("약관 문서가 아직 등록되지 않았어요.");
+      return;
+    }
+
+    try {
+      await Linking.openURL(TERMS_PRIVACY_URL);
+    } catch {
+      setToast("약관 문서를 열지 못했어요.");
+    }
+  };
+
+  const copyContactEmail = () => {
+    try {
+      Clipboard.setString(CONTACT_EMAIL);
+      setToast("문의 메일 주소가 복사되었습니다.");
+    } catch {
+      setToast("문의 메일 주소 복사에 실패했습니다.");
+    }
+  };
 
   return (
     <Modal
@@ -179,13 +209,9 @@ export function HomeDrawer({ visible, onClose, profile }: Props) {
               ))}
             </View>
             <View style={styles.footer}>
-              <Pressable
-                disabled
-                accessibilityRole="button"
-                accessibilityState={{ disabled: true }}
-              >
+              <Pressable accessibilityRole="link" onPress={openTerms}>
                 <AppText style={styles.footerText}>
-                  이용약관 및 개인정보 처리
+                  이용약관 및 개인정보처리방침
                 </AppText>
               </Pressable>
               <View style={styles.contactRow}>
@@ -193,10 +219,9 @@ export function HomeDrawer({ visible, onClose, profile }: Props) {
                   문의
                 </AppText>
                 <Pressable
-                  disabled
                   accessibilityRole="button"
                   accessibilityLabel={`문의 이메일 ${CONTACT_EMAIL} 복사`}
-                  accessibilityState={{ disabled: true }}
+                  onPress={copyContactEmail}
                 >
                   <AppText style={[styles.footerText, styles.contactEmail]}>
                     {CONTACT_EMAIL}
@@ -210,6 +235,10 @@ export function HomeDrawer({ visible, onClose, profile }: Props) {
             </View>
           </ScrollView>
         </Animated.View>
+        <ToastMessage
+          message={visible ? toast : ""}
+          onClose={() => setToast("")}
+        />
       </View>
     </Modal>
   );
