@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { session } from "@/features/auth/services/session";
 import type {
   NotificationCategory,
@@ -10,6 +10,7 @@ import { openNotificationDestination } from "../services/openNotificationDestina
 
 // 필터별 알림 목록을 조회하고 읽음 처리 후 대상 화면을 연다.
 export function useNotifications() {
+  const focused = useIsFocused();
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -32,6 +33,7 @@ export function useNotifications() {
   }, []);
 
   useEffect(() => {
+    if (!focused) return;
     const controller = new AbortController();
     const finish = (items: NotificationItem[] | null) => {
       if (controller.signal.aborted) return;
@@ -61,7 +63,7 @@ export function useNotifications() {
       () => finish(null)
     );
     return () => controller.abort();
-  }, [filter, attempt, refresh]);
+  }, [focused, filter, attempt, refresh]);
 
   // 다시 같은 필터를 선택해도 이전 조회의 목록과 실패 상태는 사용하지 않는다.
   const current =

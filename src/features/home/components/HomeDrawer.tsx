@@ -41,6 +41,11 @@ export function HomeDrawer({ visible, onClose, profile }: Props) {
   const [progress] = useState(() => new Animated.Value(0));
   const closing = useRef(false);
   const [toast, setToast] = useState("");
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setToast("");
+  }
 
   useEffect(() => {
     if (visible) {

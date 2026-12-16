@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import assert from "node:assert/strict";
 import test from "node:test";
 import ts from "typescript";
@@ -22,7 +23,7 @@ let serial = 0;
 async function environment() {
   const imports = {
     react: url(
-      `export const useState=initial=>{const h=globalThis.__notifications;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],value=>h.values[i]=typeof value==='function'?value(h.values[i]):value];};export const useRef=initial=>useState(()=>({current:initial}))[0];export const useEffect=(effect,deps)=>{const h=globalThis.__notifications;const i=h.next++;const prev=h.effects[i];if(!prev||deps.some((d,j)=>d!==prev.deps[j])){prev?.cleanup();h.effects[i]={deps,cleanup:effect()};}};`
+      `export const useState=initial=>{const h=globalThis.__notifications;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],value=>h.values[i]=typeof value==='function'?value(h.values[i]):value];};export const useRef=initial=>useState(()=>({current:initial}))[0];export const useEffect=(effect,deps)=>{const h=globalThis.__notifications;const i=h.next++;const prev=h.effects[i];if(!prev||deps.some((d,j)=>d!==prev.deps[j])){prev?.cleanup?.();h.effects[i]={deps,cleanup:effect()};}};`
     ),
     "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
     "@/styles/theme": theme,
@@ -34,7 +35,7 @@ async function environment() {
       )
     ),
     "expo-router": url(
-      "export const Redirect='Redirect';export const useLocalSearchParams=()=>globalThis.__notifications.params;export const router={canGoBack:()=>globalThis.__notifications.canGoBack,back:()=>globalThis.__notifications.routes.push('back'),replace:path=>globalThis.__notifications.routes.push(['replace',path]),push:path=>globalThis.__notifications.routes.push(['push',path])};"
+      "export const useIsFocused=()=>globalThis.__notifications.focused ?? true;export const Redirect='Redirect';export const useLocalSearchParams=()=>globalThis.__notifications.params;export const router={canGoBack:()=>globalThis.__notifications.canGoBack,back:()=>globalThis.__notifications.routes.push('back'),replace:path=>globalThis.__notifications.routes.push(['replace',path]),push:path=>globalThis.__notifications.routes.push(['push',path])};"
     ),
     "react-native": url(
       "export const ActivityIndicator='ActivityIndicator',View='View',Pressable='Pressable',FlatList='FlatList',RefreshControl='RefreshControl',StyleSheet={create:value=>value},useWindowDimensions=()=>({width:393,height:852});"
@@ -454,4 +455,52 @@ test("pulling refresh preserves the notification list until the new response arr
   state = render();
   assert.equal(state.refreshing, false);
   assert.equal(state.notifications[0].id, 2);
+});
+
+test("returning to the notification screen refreshes read status", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  let isRead = false;
+  h.request = async () => [{ ...reminder, isRead }];
+  render();
+  await settle();
+  assert.equal(render().notifications[0].isRead, false);
+  h.focused = false;
+  render();
+  isRead = true;
+  h.focused = true;
+  render();
+  await settle();
+  assert.equal(render().notifications[0].isRead, true);
+});
+
+test("logout deletes persisted push tokens before any registration in this process", async () => {
+  const { load } = await environment();
+  const calls = [];
+  const storage = { value: JSON.stringify(["push-token-a", "push-token-b"]) };
+  globalThis.__pushStorage = storage;
+  const {
+    module: { unregisterAndroidPushTokens },
+  } = await load("features/notifications/services/androidPushTokens.ts", {
+    "expo-notifications": url("export const AndroidImportance={DEFAULT:5};"),
+    "expo-secure-store": url(
+      "export const getItemAsync=async()=>globalThis.__pushStorage.value;export const setItemAsync=async(_,value)=>{globalThis.__pushStorage.value=value;};export const deleteItemAsync=async()=>{globalThis.__pushStorage.value=null;};"
+    ),
+    "react-native": url("export const Platform={OS:'android'};"),
+    "@/api/apiConfig": url(
+      "export const getApiBaseUrl=()=>'https://example.test';"
+    ),
+  });
+  await unregisterAndroidPushTokens(async (path, options) => {
+    calls.push([path, options.method, options.body.token]);
+    if (options.body.token === "push-token-b") throw new Error("offline");
+  });
+  assert.deepEqual(calls, [
+    ["/api/push/tokens", "DELETE", "push-token-a"],
+    ["/api/push/tokens", "DELETE", "push-token-b"],
+  ]);
+  assert.deepEqual(JSON.parse(storage.value), ["push-token-b"]);
 });

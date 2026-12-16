@@ -12,6 +12,8 @@ npx expo start --dev-client
 
 폰에 설치한 개발 앱에서 현재 서버를 선택하거나 QR을 스캔합니다. 기존 Metro가 실행 중이면 중복 실행하지 않습니다.
 
+Android 개발 빌드 전에 Firebase 콘솔에서 패키지명이 `com.quoteme.app`인 앱의 `google-services.json`을 다운로드해 Mobile 저장소 루트에 둡니다. 이 파일은 Git에 추가하지 않습니다.
+
 Android 패키지명, 앱 스킴, Firebase 또는 스플래시 설정을 바꾸면 Android 네이티브 설정을 다시 생성하고 개발 빌드를 설치합니다. `npx expo prebuild --platform android --clean`은 생성된 `android/` 폴더를 다시 만들므로 직접 수정한 내용이 있다면 먼저 확인합니다. 기기가 ADB에 연결되어 있으면 `npm run android -- --device`로 빌드하고 설치할 수 있습니다.
 
 ## Android 푸시 테스트
