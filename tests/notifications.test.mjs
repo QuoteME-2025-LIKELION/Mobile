@@ -91,6 +91,12 @@ async function environment() {
   imports["@/features/auth/services/session"] = url(
     "export const session={request:(path, options)=>globalThis.__notifications.request(path, options)};"
   );
+  imports["../utils/getNotificationFeedDate"] = url(date.code);
+  const destination = await load(
+    "features/notifications/services/openNotificationDestination.ts"
+  );
+  imports["@/features/notifications/services/openNotificationDestination"] =
+    url(destination.code);
   globalThis.__DEV__ = true;
   return { load };
 }
