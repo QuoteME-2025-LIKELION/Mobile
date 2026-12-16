@@ -1,25 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { session } from "@/features/auth/services/session";
 import type {
   NotificationCategory,
   NotificationItem,
 } from "../constants/notificationTypes";
 import { loadNotifications } from "../services/notificationApi";
-import { getNotificationFeedDate } from "../utils/getNotificationFeedDate";
-
-import { localDateKey } from "@/features/home/services/createHomeResource";
-import { loadOwnQuotes } from "@/features/quote-tags/services/quoteTagsApi";
-
-function openQuoteTags(date: string, quoteId: number) {
-  router.push({
-    pathname: "/quote-tags",
-    params: { date, quoteId: String(quoteId) },
-  });
-}
+import { openNotificationDestination } from "../services/openNotificationDestination";
 
 // 필터별 알림 목록을 조회하고 읽음 처리 후 대상 화면을 연다.
 export function useNotifications() {
+  const focused = useIsFocused();
   const [filter, setFilter] = useState<NotificationCategory | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [refresh, setRefresh] = useState(0);
@@ -42,6 +33,7 @@ export function useNotifications() {
   }, []);
 
   useEffect(() => {
+    if (!focused) return;
     const controller = new AbortController();
     const finish = (items: NotificationItem[] | null) => {
       if (controller.signal.aborted) return;
@@ -71,7 +63,7 @@ export function useNotifications() {
       () => finish(null)
     );
     return () => controller.abort();
-  }, [filter, attempt, refresh]);
+  }, [focused, filter, attempt, refresh]);
 
   // 다시 같은 필터를 선택해도 이전 조회의 목록과 실패 상태는 사용하지 않는다.
   const current =
@@ -106,34 +98,10 @@ export function useNotifications() {
           return;
         }
       }
-      if (item.kind === "writing") {
-        const date = localDateKey();
-        try {
-          const quotes = await loadOwnQuotes(session.request, date, signal);
-          if (signal.aborted) return;
-          const written = quotes.find(
-            ({ content }) => typeof content === "string" && content.trim()
-          );
-          if (written) openQuoteTags(date, written.id);
-          else router.push("/write");
-        } catch {
-          if (!signal.aborted) setToast("오늘의 명언을 확인하지 못했어요.");
-        }
-        return;
-      }
-      if (item.category === "GROUP" || item.category === "FRIEND") {
-        router.push("/friend-group/add");
-        return;
-      }
-      if (item.kind === "tag-request") {
-        const date = getNotificationFeedDate(item.quoteDate);
-        if (date && item.targetId != null) openQuoteTags(date, item.targetId);
-        else router.push("/home");
-      } else if (item.category === "TAG") {
-        const date = getNotificationFeedDate(item.quoteDate);
-        router.push(
-          date ? { pathname: "/notification-feed", params: { date } } : "/home"
-        );
+      try {
+        await openNotificationDestination(item, signal);
+      } catch {
+        if (!signal.aborted) setToast("오늘의 명언을 확인하지 못했어요.");
       }
     } finally {
       pendingItems.current.delete(item.id);

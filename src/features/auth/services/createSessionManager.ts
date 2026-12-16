@@ -54,7 +54,8 @@ function member(value: unknown): SessionMember {
 export function createSessionManager(
   transport: Transport,
   storage: Storage,
-  resetSessionData: () => void = () => {}
+  resetSessionData: () => void = () => {},
+  beforeLogout: (token: string | null) => Promise<void> = async () => {}
 ) {
   let snapshot: SessionSnapshot = {
     status: "loading",
@@ -262,6 +263,7 @@ export function createSessionManager(
     emit({ ...snapshot, busy: true });
     logoutTask = (async () => {
       try {
+        await beforeLogout(currentAccess);
         // 접근 토큰이 만료돼도 요청 본문의 갱신 토큰으로 로그아웃한다. 토큰 재발급은 하지 않는다.
         await transport("/api/auth/logout", {
           method: "POST",

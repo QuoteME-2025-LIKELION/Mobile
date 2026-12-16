@@ -38,15 +38,24 @@ for (const [from, to] of Object.entries({
   ),
   "react-native":
     url(`export const View='View',Pressable='Pressable',ScrollView='ScrollView',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}},Easing={ease:'ease',out:x=>x};
+    export const Clipboard={setString:value=>{globalThis.__drawer.copied=value;}},Linking={openURL:async value=>{globalThis.__drawer.opened=value;}};
     export const Animated={View:'AnimatedView',Value:class{setValue(v){this.value=v;}interpolate(v){return v;}stopAnimation(){globalThis.__drawer.stops++;}},timing:(value,config)=>({start:callback=>{globalThis.__drawer.animations.push({config,callback});}})};`),
   "@app/config": url("export default {expo:{version:'1.0.0'}};"),
   "@/components/AppText": url("export const AppText='AppText';"),
+  "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
   "@/styles/theme": theme,
 }))
   code = code
     .replaceAll(`from '${from}'`, `from '${to}'`)
     .replaceAll(`from "${from}"`, `from "${to}"`);
-const { HomeDrawer } = await import(url(code));
+const { HomeDrawer } = await import(
+  url(
+    code.replace(
+      "process.env.EXPO_PUBLIC_TERMS_PRIVACY_URL",
+      '"https://example.test/terms"'
+    )
+  )
+);
 function nodes(tree) {
   if (!tree || typeof tree !== "object") return [];
   return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
@@ -78,7 +87,7 @@ function render(visible = true, introduction = "서버 소개") {
   return { h, tree };
 }
 
-test("drawer keeps profile, menu order and footer while leaving unfinished destinations disabled", () => {
+test("drawer keeps profile, menu order and footer links", async () => {
   const { h, tree } = render();
   const buttons = nodes(tree).filter((n) => n.type === "Pressable");
   assert.deepEqual(
@@ -90,22 +99,19 @@ test("drawer keeps profile, menu order and footer while leaving unfinished desti
     ["친구 및 그룹", "계정 관리", "알림 설정", "공지사항"]
   );
   assert.match(text(tree), /실제회원/);
-  assert.match(text(tree), /이용약관 및 개인정보 처리/);
+  assert.match(text(tree), /이용약관 및 개인정보처리방침/);
   assert.match(text(tree), /abc123456@gmail.com/);
   assert.match(text(tree), /버전 1.0.0/);
-  assert.ok(
-    buttons
-      .filter(
-        (n) =>
-          !["내 메뉴 닫기", "프로필 관리"].includes(
-            n.props.accessibilityLabel
-          ) &&
-          !["친구 및 그룹", "계정 관리", "알림 설정", "공지사항"].includes(
-            text(n)
-          )
-      )
-      .every((n) => n.props.disabled && !n.props.onPress)
+  const terms = buttons.find(
+    (button) => button.props.accessibilityRole === "link"
   );
+  await terms.props.onPress();
+  assert.equal(h.opened, "https://example.test/terms");
+  const contact = buttons.find((button) =>
+    button.props.accessibilityLabel?.startsWith("문의 이메일 ")
+  );
+  contact.props.onPress();
+  assert.equal(h.copied, "abc123456@gmail.com");
   assert.equal(h.animations[0].config.toValue, 1);
   assert.equal(h.animations[0].config.useNativeDriver, true);
   const scroll = nodes(tree).find((n) => n.type === "ScrollView");
