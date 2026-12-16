@@ -8,6 +8,7 @@ import { session } from "@/features/auth/services/session";
 import { useSession } from "@/features/auth/stores/useSession";
 import { SessionRecovery } from "@/features/auth/components/SessionRecovery";
 import { AccountDeleteCompleteScreen } from "@/features/account/screens/AccountDeleteCompleteScreen";
+import { startAndroidPushRegistration } from "@/features/notifications/services/androidPushTokens";
 import { colors, fontSources } from "@/styles/theme";
 
 SplashScreen.preventAutoHideAsync();
@@ -26,6 +27,12 @@ export default function RootLayout() {
   useEffect(() => {
     void session.initialize();
   }, []);
+  const pushMemberId =
+    auth.status === "authenticated" && !auth.busy ? auth.member?.id : undefined;
+  useEffect(() => {
+    if (pushMemberId === undefined) return;
+    return startAndroidPushRegistration(session.request);
+  }, [pushMemberId]);
   const [fontsLoaded, fontError] = useFonts(fontSources);
 
   useEffect(() => {

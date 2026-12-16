@@ -406,6 +406,9 @@ test("root navigator protects every development screen behind the real session",
     "@/features/account/screens/AccountDeleteCompleteScreen": url(
       "export const AccountDeleteCompleteScreen='AccountDeleteComplete';"
     ),
+    "@/features/notifications/services/androidPushTokens": url(
+      "export const startAndroidPushRegistration=()=>undefined;"
+    ),
     "@/features/auth/components/SessionRecovery": url(
       "export const SessionRecovery='Recovery';"
     ),
