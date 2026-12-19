@@ -16,17 +16,6 @@ Android 개발 빌드 전에 Firebase 콘솔에서 패키지명이 `com.quoteme.
 
 Android 패키지명, 앱 스킴, Firebase 또는 스플래시 설정을 바꾸면 Android 네이티브 설정을 다시 생성하고 개발 빌드를 설치합니다. `npx expo prebuild --platform android --clean`은 생성된 `android/` 폴더를 다시 만들므로 직접 수정한 내용이 있다면 먼저 확인합니다. 기기가 ADB에 연결되어 있으면 `npm run android -- --device`로 빌드하고 설치할 수 있습니다.
 
-## Android 푸시 테스트
-
-`expo-notifications`와 Firebase 설정이 포함된 Android 개발 빌드를 사용합니다. HTTP 테스트 서버에서도 로그인 후 Android 알림 채널과 알림 권한을 확인할 수 있습니다. 권한 팝업은 Android 13 이상에서 권한을 아직 결정하지 않았을 때 표시됩니다.
-
-친구 요청으로 실제 푸시를 받으려면 FCM 발송이 활성화된 HTTPS 테스트 서버가 필요합니다. 앱의 FCM 기기 토큰 등록·삭제는 HTTPS에서만 실행됩니다.
-
-1. `.env.local`의 `EXPO_PUBLIC_API_URL`을 HTTPS 테스트 서버 주소로 설정한 뒤 개발 앱을 다시 로드합니다.
-2. 수신 계정으로 로그인하고 알림 권한을 허용합니다. 앱의 알림 설정에서 친구 알림을 켭니다.
-3. 앱을 백그라운드로 보낸 뒤, 다른 계정에서 수신 계정으로 친구 요청을 보냅니다.
-4. Android 알림이 도착하는지 확인하고, 알림을 눌러 친구 요청 화면으로 이동하는지 확인합니다.
-
 ## 코드 검사
 
 ```bash
