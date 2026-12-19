@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readSource } from "./helpers/readSource.mjs";
 import test from "node:test";
 import ts from "typescript";
+import { harness, load } from "./helpers/settingsHarness.mjs";
 
 const url = (code) =>
   `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
@@ -40,7 +41,9 @@ for (const [from, to] of Object.entries({
     url(`export const View='View',Pressable='Pressable',ScrollView='ScrollView',Modal='Modal',StyleSheet={create:x=>x,absoluteFill:{position:'absolute'}},Easing={ease:'ease',out:x=>x};
     export const Clipboard={setString:value=>{globalThis.__drawer.copied=value;}},Linking={openURL:async value=>{globalThis.__drawer.opened=value;}};
     export const Animated={View:'AnimatedView',Value:class{setValue(v){this.value=v;}interpolate(v){return v;}stopAnimation(){globalThis.__drawer.stops++;}},timing:(value,config)=>({start:callback=>{globalThis.__drawer.animations.push({config,callback});}})};`),
-  "@app/config": url("export default {expo:{version:'1.0.0'}};"),
+  "@/features/auth/services/session": url(
+    'export const session={request:async()=>({latestVersion:"2.0.0"})};'
+  ),
   "@/components/AppText": url("export const AppText='AppText';"),
   "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
   "@/styles/theme": theme,
@@ -101,7 +104,7 @@ test("drawer keeps profile, menu order and footer links", async () => {
   assert.match(text(tree), /실제회원/);
   assert.match(text(tree), /이용약관 및 개인정보처리방침/);
   assert.match(text(tree), /abc123456@gmail.com/);
-  assert.match(text(tree), /버전 1.0.0/);
+  assert.match(text(tree), /버전 확인 중/);
   const terms = buttons.find(
     (button) => button.props.accessibilityRole === "link"
   );
@@ -231,4 +234,66 @@ test("drawer shows the empty-introduction message in the existing introduction s
     assert.ok(fallback);
     assert.deepEqual(fallback.props.style, original.props.style);
   }
+});
+
+test("drawer fetches the latest version when opened and reuses it for five minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 20) });
+  const { useAppVersion } = await load("features/home/hooks/useAppVersion.ts");
+  const props = { visible: false };
+  const { h, render } = harness(() => useAppVersion(props.visible));
+  const paths = [];
+  h.request = async (path) => {
+    paths.push(path);
+    return { latestVersion: " 2.1.0 " };
+  };
+  const show = async (visible) => {
+    props.visible = visible;
+    render();
+    await new Promise((resolve) => setImmediate(resolve));
+    return render();
+  };
+  render();
+  assert.deepEqual(paths, []);
+  assert.equal(await show(true), "버전 2.1.0");
+  await show(false);
+  await show(true);
+  assert.deepEqual(paths, ["/api/app-version"]);
+  await show(false);
+  t.mock.timers.tick(300_000);
+  await show(true);
+  assert.equal(paths.length, 2);
+});
+
+test("drawer cancels closed requests and retries invalid or failed version checks", async () => {
+  const { useAppVersion } = await load("features/home/hooks/useAppVersion.ts");
+  let visible = true;
+  const { h, render } = harness(() => useAppVersion(visible));
+  const queue = [];
+  h.request = (_, { signal }) =>
+    new Promise((resolve, reject) => queue.push({ signal, resolve, reject }));
+  render();
+  visible = false;
+  render();
+  assert.equal(queue[0].signal.aborted, true);
+  for (const result of [
+    { latestVersion: " " },
+    new Error("offline"),
+    { latestVersion: "2.2" },
+  ]) {
+    visible = true;
+    render();
+    const { resolve, reject } = queue.at(-1);
+    if (result instanceof Error) reject(result);
+    else resolve(result);
+    await new Promise((done) => setImmediate(done));
+    assert.equal(
+      render(),
+      result.latestVersion === "2.2" ? "버전 2.2" : "버전 확인 불가"
+    );
+    visible = false;
+    render();
+  }
+  queue[0].resolve({ latestVersion: "1.0" });
+  await new Promise((done) => setImmediate(done));
+  assert.equal(render(), "버전 2.2");
 });

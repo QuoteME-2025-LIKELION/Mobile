@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import appConfig from "../../../../app.json";
+import { useAppVersion } from "../hooks/useAppVersion";
 import type { MyProfile } from "../types/homeTypes";
 import { styles } from "./HomeDrawer.styles";
 type Props = {
@@ -38,6 +38,7 @@ const TERMS_PRIVACY_URL = process.env.EXPO_PUBLIC_TERMS_PRIVACY_URL?.trim();
 
 export function HomeDrawer({ visible, onClose, profile }: Props) {
   const insets = useSafeAreaInsets();
+  const version = useAppVersion(visible);
   const [progress] = useState(() => new Animated.Value(0));
   const closing = useRef(false);
   const [toast, setToast] = useState("");
@@ -233,10 +234,7 @@ export function HomeDrawer({ visible, onClose, profile }: Props) {
                   </AppText>
                 </Pressable>
               </View>
-              {/* 서버 최신 버전이 아닌 현재 앱 설정의 버전. */}
-              <AppText style={styles.footerText}>
-                버전 {appConfig.expo.version}
-              </AppText>
+              <AppText style={styles.footerText}>{version}</AppText>
             </View>
           </ScrollView>
         </Animated.View>
