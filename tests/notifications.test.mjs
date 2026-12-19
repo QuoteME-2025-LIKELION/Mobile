@@ -829,6 +829,7 @@ test("logout deletes persisted push tokens before any registration in this proce
   const {
     module: { unregisterAndroidPushTokens },
   } = await load("features/notifications/services/androidPushTokens.ts", {
+    "@app/config": url('export default {expo:{name:"Quote Me"}};'),
     "expo-notifications": url("export const AndroidImportance={DEFAULT:5};"),
     "expo-secure-store": url(
       "export const getItemAsync=async()=>globalThis.__pushStorage.value;export const setItemAsync=async(_,value)=>{globalThis.__pushStorage.value=value;};export const deleteItemAsync=async()=>{globalThis.__pushStorage.value=null;};"
@@ -847,4 +848,30 @@ test("logout deletes persisted push tokens before any registration in this proce
     ["/api/push/tokens", "DELETE", "push-token-b"],
   ]);
   assert.deepEqual(JSON.parse(storage.value), ["push-token-b"]);
+});
+
+test("Android keeps the existing notification channel ID and uses the app display name", async () => {
+  const { load } = await environment();
+  const channels = [];
+  globalThis.__testChannels = channels;
+  const {
+    module: { startAndroidPushRegistration },
+  } = await load("features/notifications/services/androidPushTokens.ts", {
+    "@app/config": url('export default {expo:{name:"Quote Me"}};'),
+    "expo-notifications": url(`export const AndroidImportance={DEFAULT:5};
+      export const setNotificationChannelAsync=async(...args)=>globalThis.__testChannels.push(args);
+      export const getPermissionsAsync=async()=>({granted:false,canAskAgain:false});`),
+    "expo-secure-store": url("export {};"),
+    "react-native": url("export const Platform={OS:'android'};"),
+    "@/api/apiConfig": url("export const getApiBaseUrl=()=>'';"),
+  });
+  const stop = startAndroidPushRegistration(async () =>
+    assert.fail("no request")
+  );
+  await settle();
+  assert.deepEqual(channels, [
+    ["default", { name: "Quote Me", importance: 5 }],
+  ]);
+  stop?.();
+  delete globalThis.__testChannels;
 });
