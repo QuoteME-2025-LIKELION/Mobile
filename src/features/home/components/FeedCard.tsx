@@ -1,6 +1,6 @@
 import { Image, type ImageSource } from "expo-image";
 import { useRef, type ComponentRef } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, type ViewProps } from "react-native";
 import { colors } from "@/styles/theme";
 import { AppText } from "@/components/AppText";
 import { QuoteText } from "@/components/QuoteText";
@@ -14,19 +14,21 @@ export function FeedCard({
   onBookmark,
   bookmarkPending,
   onRequestTag,
+  onLayout,
 }: {
   item: FeedItem;
   onShare?: () => void;
   onBookmark?: () => void;
   bookmarkPending?: boolean;
   onRequestTag?: () => void;
+  onLayout?: ViewProps["onLayout"];
   onMore?: (item: FeedItem, anchor: MenuAnchor) => void;
 }) {
   const moreRef = useRef<ComponentRef<typeof View>>(null);
   const silenced = item.content === null;
   const content = item.content ?? "때로는 침묵이 가장 큰 지혜다";
   return (
-    <View style={styles.card}>
+    <View style={styles.card} onLayout={onLayout}>
       <View style={styles.profile}>
         <Image
           source={

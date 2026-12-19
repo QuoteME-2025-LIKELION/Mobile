@@ -5,8 +5,9 @@ import ts from "typescript";
 import { readSource } from "./helpers/readSource.mjs";
 const url = (code) =>
   `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
-const compile = (source) =>
+const compile = (source, fileName = "source.tsx") =>
   ts.transpileModule(source, {
+    fileName,
     compilerOptions: {
       module: ts.ModuleKind.ESNext,
       jsx: ts.JsxEmit.ReactJSX,
@@ -58,7 +59,7 @@ async function environment() {
   };
   serial++;
   async function load(file, extra = {}) {
-    let code = compile(await readSource(file)).replace(
+    let code = compile(await readSource(file), file).replace(
       /require\((['"][^'"]+['"])\)/g,
       "$1"
     );
@@ -92,6 +93,13 @@ async function environment() {
   imports["@/features/auth/services/session"] = url(
     "export const session={request:(path, options)=>globalThis.__notifications.request(path, options)};"
   );
+  const groups = await load(
+    "features/friend-group/services/friendGroupApi.ts",
+    {
+      "@/api/createApiClient": url("export class ApiError extends Error {}"),
+    }
+  );
+  imports["@/features/friend-group/services/friendGroupApi"] = url(groups.code);
   imports["../utils/getNotificationFeedDate"] = url(date.code);
   const destination = await load(
     "features/notifications/services/openNotificationDestination.ts"
@@ -169,7 +177,7 @@ test("notification lists exclude hidden entries but preserve other types and ord
   assert.deepEqual(hiddenOnly, []);
 });
 
-test("Android ignores hidden pushes on launch and tap while tag requests open the editor", async () => {
+async function androidPushListener() {
   const { load } = await environment();
   const {
     module: { listenForAndroidPushResponses },
@@ -194,6 +202,12 @@ test("Android ignores hidden pushes on launch and tap while tag requests open th
       },
     },
   });
+  return { listenForAndroidPushResponses, response };
+}
+
+test("Android ignores hidden pushes on launch and tap while tag requests open the editor", async () => {
+  const { listenForAndroidPushResponses, response } =
+    await androidPushListener();
   const calls = [];
   const h = {
     routes: [],
@@ -232,6 +246,51 @@ test("Android ignores hidden pushes on launch and tap while tag requests open th
         params: { date: "2026-11-28", quoteId: "21" },
       },
     ],
+  ]);
+  stop();
+});
+
+test("Android uses the account's group and falls back to notifications after removal", async () => {
+  const { listenForAndroidPushResponses, response } =
+    await androidPushListener();
+  let groups = [{ id: 7 }];
+  const h = {
+    routes: [],
+    request: async (path) =>
+      path === "/api/groups/me"
+        ? groups
+        : [
+            {
+              ...reminder,
+              type: "GROUP_JOIN_REQUEST",
+              targetId: 7,
+              isRead: true,
+            },
+            {
+              ...reminder,
+              id: 2,
+              type: "GROUP_LEAVE",
+              targetId: 7,
+              isRead: true,
+            },
+          ],
+  };
+  globalThis.__notifications = h;
+  const stop = listenForAndroidPushResponses();
+  const push = response("1", "GROUP_JOIN_REQUEST");
+  push.notification.request.content.data.targetId = "89";
+  await h.tap(push);
+  groups = [];
+  await h.tap(response("2", "GROUP_LEAVE"));
+  assert.deepEqual(h.routes, [
+    [
+      "push",
+      {
+        pathname: "/friend-group/detail",
+        params: { id: "7", tab: "join-requests" },
+      },
+    ],
+    ["push", "/notification"],
   ]);
   stop();
 });
@@ -448,7 +507,7 @@ test("notification route stays development-only", async () => {
   assert.equal(Route().props.href, "/");
 });
 
-test("tag notifications open the date feed without requiring the quote ID", async () => {
+test("tag notifications target a quote when available and keep date-only feeds working", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -462,22 +521,49 @@ test("tag notifications open the date feed without requiring the quote ID", asyn
       quoteDate: "2026-11-28",
     },
     { ...reminder, id: 2, type: "TAG", isRead: true, quoteDate: "2026-11-31" },
+    ...["TAG", "TAG_ACCEPTED"].map((type, index) => ({
+      ...reminder,
+      id: 3 + index,
+      type,
+      isRead: true,
+      targetId: 74,
+      quoteDate: "2026-11-28",
+    })),
   ];
   render();
   await settle();
   const state = render();
-  await state.openItem(state.notifications[0]);
-  await state.openItem(state.notifications[1]);
+  for (const item of state.notifications) await state.openItem(item);
+  const quoteFeed = {
+    pathname: "/notification-feed",
+    params: { date: "2026-11-28", quoteId: "74" },
+  };
   assert.deepEqual(h.routes, [
     [
       "push",
       { pathname: "/notification-feed", params: { date: "2026-11-28" } },
     ],
     ["push", "/home"],
+    ["push", quoteFeed],
+    ["push", quoteFeed],
   ]);
+  const {
+    module: { default: FeedRoute },
+  } = await load("app/notification-feed.tsx", {
+    "@/features/home/screens/HomeScreen": url(
+      "export const HomeScreen='HomeScreen';"
+    ),
+  });
+  h.params = quoteFeed.params;
+  assert.equal(FeedRoute().props.initialQuoteId, 74);
+  for (const quoteId of [undefined, "0", "-1", "74.2", "bad-id"]) {
+    h.params = { date: "2026-11-28", quoteId };
+    assert.equal(FeedRoute().props.initialQuoteId, undefined);
+    assert.equal(FeedRoute().props.feedDate, "2026-11-28");
+  }
 });
 
-test("tag requests and writing reminders open the editor for the matching own quote", async () => {
+test("tag requests open the editor but writing alerts open home once a quote exists", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -496,6 +582,7 @@ test("tag requests and writing reminders open the editor for the matching own qu
             quoteDate: "2026-11-28",
           },
           { ...reminder, isRead: true },
+          { ...reminder, id: 3, type: "POKE", isRead: true },
         ];
   render();
   await settle();
@@ -506,8 +593,136 @@ test("tag requests and writing reminders open the editor for the matching own qu
     { pathname: "/quote-tags", params: { date: "2026-11-28", quoteId: "21" } },
   ]);
   await state.openItem(state.notifications[1]);
-  assert.equal(h.routes[1][1].pathname, "/quote-tags");
-  assert.equal(h.routes[1][1].params.quoteId, "84");
+  await state.openItem(state.notifications[2]);
+  assert.deepEqual(h.routes.slice(1), [
+    ["push", "/home"],
+    ["push", "/home"],
+  ]);
+});
+
+test("friend acceptance opens the list while requests, invitations and rejections keep the add screen", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const types = [
+    "FRIEND_REQUEST",
+    "FRIEND_ACCEPTED",
+    "FRIEND_REJECTED",
+    "GROUP_INVITE",
+    "GROUP_REJECT",
+  ];
+  const calls = [];
+  h.request = async (path) => {
+    calls.push(path);
+    return types.map((type, i) => ({
+      ...reminder,
+      id: i + 1,
+      type,
+      isRead: true,
+      targetId: 7,
+    }));
+  };
+  render();
+  await settle();
+  const state = render();
+  for (const item of state.notifications) await state.openItem(item);
+  assert.deepEqual(h.routes, [
+    ["push", "/friend-group/add"],
+    ["push", "/friend-group"],
+    ["push", "/friend-group/add"],
+    ["push", "/friend-group/add"],
+    ["push", "/friend-group/add"],
+  ]);
+  assert.deepEqual(calls, ["/api/notifications"]);
+});
+
+test("group activity opens the correct group and only join requests select its request tab", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const types = [
+    "GROUP_JOIN_REQUEST",
+    "GROUP_ACCEPT",
+    "GROUP_MOTTO",
+    "GROUP_LEAVE",
+  ];
+  h.request = async (path) =>
+    path === "/api/groups/me"
+      ? [{ id: 8 }, { id: 7 }]
+      : types.map((type, i) => ({
+          ...reminder,
+          id: i + 1,
+          type,
+          isRead: true,
+          targetId: 7,
+        }));
+  render();
+  await settle();
+  const state = render();
+  for (const item of state.notifications) await state.openItem(item);
+  const pathname = "/friend-group/detail";
+  assert.deepEqual(h.routes, [
+    ["push", { pathname, params: { id: "7", tab: "join-requests" } }],
+    ["push", { pathname, params: { id: "7" } }],
+    ["push", { pathname, params: { id: "7" } }],
+    ["push", { pathname, params: { id: "7" } }],
+  ]);
+});
+
+test("removed memberships, missing groups and offline checks never open inaccessible details", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  let lookups = 0;
+  h.request = async (path) => {
+    if (path === "/api/groups/me") {
+      if (++lookups === 1) return [{ id: 99 }];
+      throw new Error("offline");
+    }
+    return [null, 0, 7, 8].map((targetId, i) => ({
+      ...reminder,
+      id: i + 1,
+      targetId,
+      type: "GROUP_LEAVE",
+      isRead: true,
+    }));
+  };
+  render();
+  await settle();
+  const state = render();
+  for (const item of state.notifications) await state.openItem(item);
+  assert.equal(lookups, 2);
+  assert.deepEqual(h.routes, []);
+  assert.equal(render().toast, "그룹을 불러오지 못했어요.");
+});
+
+test("leaving notifications during membership lookup prevents delayed navigation", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const membership = Promise.withResolvers();
+  h.request = async (path) =>
+    path === "/api/groups/me"
+      ? membership.promise
+      : [{ ...reminder, type: "GROUP_ACCEPT", targetId: 7, isRead: true }];
+  render();
+  await settle();
+  const state = render();
+  const opening = state.openItem(state.notifications[0]);
+  h.focused = false;
+  render();
+  membership.resolve([{ id: 7 }]);
+  await opening;
+  assert.deepEqual(h.routes, []);
+  assert.equal(render().toast, "");
 });
 
 test("tag editor merges pending requests and existing tags, accepting selected requests before saving", async () => {

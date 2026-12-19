@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, View, type ViewProps } from "react-native";
 import { AppText } from "@/components/AppText";
 import type { MenuAnchor } from "@/features/moderation/hooks/useFeedModeration";
 import { styles } from "../screens/FriendGroupScreen.styles";
@@ -111,18 +111,22 @@ export function RequestTabs({
   sentLabel,
   received,
   sent,
+  initialTabIndex = 0,
+  onLayout,
 }: {
   receivedLabel: string;
   sentLabel: string;
   received: ReactNode[];
   sent: ReactNode[];
+  initialTabIndex?: 0 | 1;
+  onLayout?: ViewProps["onLayout"];
 }) {
-  const [showSent, setShowSent] = useState(false);
+  const [showSent, setShowSent] = useState(initialTabIndex === 1);
   const activeSent = sent.length > 0 && (showSent || !received.length);
   if (!received.length && !sent.length) return null;
 
   return (
-    <View style={styles.section}>
+    <View style={styles.section} onLayout={onLayout}>
       <View accessibilityRole="tablist" style={styles.tabs}>
         {received.length > 0 && (
           <Pressable

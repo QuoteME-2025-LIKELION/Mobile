@@ -27,12 +27,12 @@ import {
 import {
   useFriendGroupActions,
   useFriendGroupData,
+  useFriendGroupRequests,
   useFriendGroupSearch,
 } from "../hooks/useFriendGroupData";
 import {
   friendGroupApi,
   getJoinRequestErrorMessage,
-  JOIN_REQUEST_PENDING_MESSAGE,
   type Member,
 } from "../services/friendGroupApi";
 import { FriendGroupRequests } from "../components/FriendGroupRequests";
@@ -68,15 +68,8 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
     [query]
   );
   const lists = useFriendGroupData(friendGroupApi.lists);
-  const friendRequests = useFriendGroupData(
-    friendGroupApi.friendRequests,
-    adding
-  );
-  const groupInvitations = useFriendGroupData(
-    friendGroupApi.groupInvitations,
-    adding
-  );
-  const sentJoinRequests = useFriendGroupData(friendGroupApi.sentJoinRequests);
+  const { friendRequests, groupInvitations, sentJoinRequests } =
+    useFriendGroupRequests(adding, searching);
   const results = useFriendGroupData(loadSearch, Boolean(query));
   const reload = (manual = false) => {
     lists.reload(manual);
@@ -233,51 +226,59 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
                   contentContainerStyle={styles.cards}
                   keyboardShouldPersistTaps="handled"
                 >
-                  {groups.map((group) => (
-                    <Pressable
-                      key={group.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${group.name}, 멤버 ${group.memberCount}명`}
-                      disabled={busy || (searching && !lists.data)}
-                      onPress={() => {
-                        if (!searching || groupIds.has(group.id)) {
-                          goToGroup(group.id);
-                          return;
-                        }
-                        if (
-                          sentJoinRequests.data?.some(
-                            (request) => request.groupId === group.id
-                          )
-                        ) {
-                          setNotice(JOIN_REQUEST_PENDING_MESSAGE);
-                          return;
-                        }
-                        setConfirmation({
-                          title: `${group.name} 그룹에\n가입 요청을 보내시겠어요?`,
-                          label: "보내기",
-                          confirmTone: "primary",
-                          action: () =>
-                            void run(
-                              () => friendGroupApi.joinGroup(group.id),
-                              "가입 요청을 보냈습니다.",
-                              getJoinRequestErrorMessage
-                            ),
-                        });
-                      }}
-                      style={styles.card}
-                    >
-                      <View
-                        aria-hidden
-                        pointerEvents="none"
-                        style={styles.groupCountBackground}
+                  {groups.map((group) => {
+                    const joined = !searching || groupIds.has(group.id);
+                    const requested =
+                      !joined && sentJoinRequests.targets.has(group.id);
+                    const disabled =
+                      busy ||
+                      requested ||
+                      (searching && !lists.data) ||
+                      (!joined && sentJoinRequests.status === "loading");
+                    return (
+                      <Pressable
+                        key={group.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${group.name}, 멤버 ${group.memberCount}명${requested ? ", 가입 요청함" : ""}`}
+                        accessibilityState={{ disabled }}
+                        disabled={disabled}
+                        onPress={() => {
+                          if (joined) {
+                            goToGroup(group.id);
+                            return;
+                          }
+                          setConfirmation({
+                            title: `${group.name} 그룹에\n가입 요청을 보내시겠어요?`,
+                            label: "보내기",
+                            confirmTone: "primary",
+                            action: () =>
+                              void run(
+                                () => sentJoinRequests.submit(group.id),
+                                "가입 요청을 보냈습니다.",
+                                getJoinRequestErrorMessage
+                              ),
+                          });
+                        }}
+                        style={styles.card}
                       >
-                        <Text style={styles.groupCount}>
-                          {group.memberCount}
-                        </Text>
-                      </View>
-                      <AppText style={styles.groupName}>{group.name}</AppText>
-                    </Pressable>
-                  ))}
+                        <View
+                          aria-hidden
+                          pointerEvents="none"
+                          style={styles.groupCountBackground}
+                        >
+                          <Text style={styles.groupCount}>
+                            {group.memberCount}
+                          </Text>
+                        </View>
+                        <AppText style={styles.groupName}>{group.name}</AppText>
+                        {requested && (
+                          <AppText style={styles.groupRequestState}>
+                            가입 요청함
+                          </AppText>
+                        )}
+                      </Pressable>
+                    );
+                  })}
                 </ScrollView>
               )}
               {(searching ? currentResults : lists.data) && !groups.length && (
@@ -299,45 +300,57 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
               <AppText accessibilityRole="header" style={styles.title}>
                 {searching ? "사용자" : "친구"}
               </AppText>
-              {members.map((member, index) => (
-                <View
-                  key={member.id}
-                  style={index < members.length - 1 && styles.divider}
-                >
-                  <ListRow
-                    name={member.nickname}
-                    subtitle={member.introduction}
-                    image={member.profileImage}
+              {members.map((member, index) => {
+                const requestState = friendRequests.targets.get(member.id);
+                return (
+                  <View
+                    key={member.id}
+                    style={index < members.length - 1 && styles.divider}
                   >
-                    {searching && lists.data && !friendIds.has(member.id) && (
-                      <RowAction
-                        label="추가"
-                        disabled={busy}
-                        onPress={() =>
-                          setConfirmation({
-                            title: `${member.nickname}님에게\n친구 신청을 보내시겠어요?`,
-                            label: "보내기",
-                            confirmTone: "primary",
-                            action: () =>
-                              void run(
-                                () => friendGroupApi.sendFriend(member.id),
-                                "친구 신청을 보냈습니다.",
-                                "친구 요청 전송에 실패했습니다."
-                              ),
-                          })
-                        }
-                      />
-                    )}
-                    {!searching && (
-                      <FriendMoreButton
-                        name={member.nickname}
-                        disabled={busy}
-                        onOpen={(anchor) => setFriendMenu({ member, anchor })}
-                      />
-                    )}
-                  </ListRow>
-                </View>
-              ))}
+                    <ListRow
+                      name={member.nickname}
+                      subtitle={member.introduction}
+                      image={member.profileImage}
+                    >
+                      {searching &&
+                        lists.data &&
+                        !friendIds.has(member.id) &&
+                        (requestState ? (
+                          <AppText style={styles.friendRequestState}>
+                            {requestState === "SENT" ? "요청함" : "요청 받음"}
+                          </AppText>
+                        ) : (
+                          <RowAction
+                            label="추가"
+                            disabled={
+                              busy || friendRequests.status === "loading"
+                            }
+                            onPress={() =>
+                              setConfirmation({
+                                title: `${member.nickname}님에게\n친구 신청을 보내시겠어요?`,
+                                label: "보내기",
+                                confirmTone: "primary",
+                                action: () =>
+                                  void run(
+                                    () => friendRequests.submit(member.id),
+                                    "친구 신청을 보냈습니다.",
+                                    "친구 요청 전송에 실패했습니다."
+                                  ),
+                              })
+                            }
+                          />
+                        ))}
+                      {!searching && (
+                        <FriendMoreButton
+                          name={member.nickname}
+                          disabled={busy}
+                          onOpen={(anchor) => setFriendMenu({ member, anchor })}
+                        />
+                      )}
+                    </ListRow>
+                  </View>
+                );
+              })}
               {(searching ? currentResults : lists.data) && !members.length && (
                 <View style={styles.emptyState}>
                   <AppText style={styles.emptyTitle}>

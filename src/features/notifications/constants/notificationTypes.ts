@@ -2,7 +2,7 @@ export type NotificationCategory = "GROUP" | "FRIEND" | "TAG";
 export type NotificationItem = {
   id: number;
   category: NotificationCategory | null;
-  kind: "writing" | "tag-request" | "general";
+  type: string;
   message: string;
   createdAt: number;
   isRead: boolean;

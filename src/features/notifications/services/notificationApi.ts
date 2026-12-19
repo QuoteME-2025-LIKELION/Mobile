@@ -53,6 +53,7 @@ export async function loadNotifications(
   return items.map(
     ({ id, type, message, createDate, isRead, targetId, quoteDate }) => ({
       id,
+      type,
       category: type.startsWith("GROUP_")
         ? "GROUP"
         : type.startsWith("FRIEND_") || type === "POKE"
@@ -60,12 +61,6 @@ export async function loadNotifications(
           : type === "TAG" || type.startsWith("TAG_")
             ? "TAG"
             : null,
-      kind:
-        type === "QUOTE_REMINDER" || type === "POKE"
-          ? "writing"
-          : type === "TAG_REQUEST"
-            ? "tag-request"
-            : "general",
       message,
       createdAt: Date.parse(createDate),
       isRead,

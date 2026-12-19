@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
+import {
+  friendGroupApi,
+  type FriendRequest,
+  type GroupRequest,
+} from "../services/friendGroupApi";
 
 type Result<T> =
   | { status: "loading" | "error"; data?: undefined }
@@ -51,6 +56,65 @@ export function useFriendGroupData<T>(
     reload,
     refreshing: enabled && manual && response?.version !== version,
   };
+}
+
+type RequestTargets = Map<number, "SENT" | "RECEIVED">;
+
+function friendRequestTargets(items: FriendRequest[]) {
+  const targets: RequestTargets = new Map();
+  for (const item of items) {
+    const sent = item.direction === "SENT";
+    const id = sent ? item.receiverId : item.senderId;
+    if (id != null) targets.set(id, sent ? "SENT" : "RECEIVED");
+  }
+  return targets;
+}
+
+function joinRequestTargets(items: GroupRequest[]): RequestTargets {
+  return new Map(items.map((item) => [item.groupId, "SENT"]));
+}
+
+function useRequestList<T>(
+  load: (signal: AbortSignal) => Promise<T[]>,
+  send: (id: number) => Promise<unknown>,
+  getTargets: (items: T[]) => RequestTargets,
+  enabled = true
+) {
+  // 목록 갱신이 실패해도 검색 결과에서 이미 확인한 요청을 다시 보내지 않게 한다.
+  const [targets, setTargets] = useState(() => getTargets([]));
+  const loadRequests = useCallback(
+    async (signal: AbortSignal) => {
+      const items = await load(signal);
+      if (!signal.aborted) setTargets(getTargets(items));
+      return items;
+    },
+    [load, getTargets]
+  );
+  const requests = useFriendGroupData(loadRequests, enabled);
+  const submit = async (id: number) => {
+    await send(id);
+    setTargets((current) => new Map(current).set(id, "SENT"));
+  };
+  return { ...requests, targets, submit };
+}
+
+export function useFriendGroupRequests(adding: boolean, searching: boolean) {
+  const friendRequests = useRequestList(
+    friendGroupApi.friendRequests,
+    friendGroupApi.sendFriend,
+    friendRequestTargets,
+    adding || searching
+  );
+  const groupInvitations = useFriendGroupData(
+    friendGroupApi.groupInvitations,
+    adding
+  );
+  const sentJoinRequests = useRequestList(
+    friendGroupApi.sentJoinRequests,
+    friendGroupApi.joinGroup,
+    joinRequestTargets
+  );
+  return { friendRequests, groupInvitations, sentJoinRequests };
 }
 
 export function useFriendGroupSearch(keyword: string) {

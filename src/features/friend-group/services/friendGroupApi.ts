@@ -25,6 +25,7 @@ export type GroupDetail = Group & {
 export type FriendRequest = {
   requestId: number;
   direction?: "SENT" | "RECEIVED";
+  senderId?: number;
   senderNickname: string;
   senderIntroduction?: string | null;
   senderProfileImage?: string | null;
@@ -52,6 +53,9 @@ export type GroupManagedRequest = {
 const get = <T>(path: string, signal?: AbortSignal) =>
   session.request<T>(path, { signal });
 
+const myGroups = (signal: AbortSignal) =>
+  get<Group[]>("/api/groups/me", signal);
+
 const change = (
   path: string,
   method: "POST" | "DELETE" | "PATCH",
@@ -67,7 +71,7 @@ async function getLeaderRequests(path: string, signal: AbortSignal) {
   }
 }
 
-export const JOIN_REQUEST_PENDING_MESSAGE = "이미 가입 요청 중인 그룹입니다.";
+const JOIN_REQUEST_PENDING_MESSAGE = "이미 가입 요청 중인 그룹입니다.";
 
 export function getJoinRequestErrorMessage(error: unknown) {
   return error instanceof ApiError &&
@@ -78,12 +82,13 @@ export function getJoinRequestErrorMessage(error: unknown) {
 }
 
 export const friendGroupApi = {
+  myGroups,
   friends: (signal: AbortSignal) =>
     get<Member[]>("/api/settings/friends-list", signal),
   async lists(signal: AbortSignal) {
     const [members, groups] = await Promise.all([
       get<Member[]>("/api/settings/friends-list", signal),
-      get<Group[]>("/api/groups/me", signal),
+      myGroups(signal),
     ]);
     return { members, groups };
   },

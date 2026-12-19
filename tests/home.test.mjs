@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import test from "node:test";
 import ts from "typescript";
 import { readSource as read } from "./helpers/readSource.mjs";
@@ -247,6 +248,41 @@ test("group filter uses server groups and delegates selection without local memb
     .props.onPress();
   assert.equal(selected, 4);
 });
+test("the dated feed reveals the matching posted quote just once", () => {
+  function feed(initialQuoteId) {
+    const tree = harness(HomeScreen, {
+      feedDate: snapshot.date,
+      initialQuoteId,
+    }).render();
+    const scroll = all(tree).find((node) => node.type === "ScrollView");
+    const cards = all(tree).filter((node) => node.type === "FeedCard");
+    const targets = cards.filter((card) => card.props.onLayout);
+    return { scroll, targets };
+  }
+  for (const id of [undefined, 2, 99]) assert.equal(feed(id).targets.length, 0);
+  for (const dragged of [false, true]) {
+    const { scroll, targets } = feed(10);
+    assert.equal(targets.length, 1);
+    const card = FeedCard(targets[0].props);
+    const moves = [];
+    const content = {};
+    scroll.props.ref.current = { scrollTo: (options) => moves.push(options) };
+    scroll.props.innerViewRef.current = content;
+    const event = {
+      currentTarget: {
+        measureLayout(parent, done) {
+          assert.equal(parent, content);
+          done(24, 610);
+        },
+      },
+    };
+    if (dragged) scroll.props.onScrollBeginDrag();
+    card.props.onLayout(event);
+    card.props.onLayout(event);
+    assert.deepEqual(moves, dragged ? [] : [{ y: 610, animated: false }]);
+  }
+});
+
 test("the empty home group filter opens group creation and closes", () => {
   globalThis.__homeSnapshot = {
     ...snapshot,
@@ -271,7 +307,7 @@ test("the empty home group filter opens group creation and closes", () => {
 test("home loading and errors do not show fabricated quotes or the empty-feed message", () => {
   for (const status of ["loading", "error"]) {
     globalThis.__homeSnapshot = { ...snapshot, status };
-    const { state, render } = harness(HomeScreen);
+    const { render } = harness(HomeScreen);
     const tree = render();
     assert.equal(
       all(tree).some((n) => n.type === "FeedCard"),
