@@ -8,6 +8,7 @@
     "scheme": "com.quoteme.app",
     "userInterfaceStyle": "automatic",
     "android": {
+      "icon": "./assets/images/android-icon.png",
       "adaptiveIcon": {
         "backgroundColor": "#143858",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -35,8 +36,15 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#143858",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 144
+          "android": {
+            "drawable": {
+              "icon": "./assets/images/android-splash.xml"
+            }
+          },
+          "ios": {
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 144
+          }
         }
       ],
       "expo-secure-store",
