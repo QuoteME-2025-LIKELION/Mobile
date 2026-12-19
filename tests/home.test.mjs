@@ -47,14 +47,14 @@ globalThis.__homeSnapshot = snapshot;
 const replacements = {
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   react: url(
-    `export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
+    `export const useSyncExternalStore=(_,get)=>get();export const useRef=initial=>({current:initial});export const useCallback=fn=>fn;export const useState=initial=>{const h=globalThis.__home;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=fn=>{const cleanup=fn();if(cleanup)globalThis.__home.cleanups.push(cleanup);};`
   ),
   "react-native": url(
-    "export const ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',RefreshControl='RefreshControl',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
+    "export const AppState={addEventListener:(_,cb)=>{globalThis.__home.onAppState=cb;return {remove(){}}}}, ActivityIndicator='ActivityIndicator',Pressable='Pressable',View='View',ScrollView='ScrollView',RefreshControl='RefreshControl',StyleSheet={create:x=>x,absoluteFill:{}},BackHandler={addEventListener:(_,cb)=>{globalThis.__home.back=cb;return {remove:()=>globalThis.__home.back=null};}};"
   ),
   "expo-image": url("export const Image='Image';"),
   "expo-router": url(
-    "export const useFocusEffect=()=>{};export const router={push:path=>globalThis.__home.routes.push(path)};"
+    "export const useFocusEffect=fn=>{globalThis.__home.focus=fn;};export const router={push:path=>globalThis.__home.routes.push(path)};"
   ),
   "react-native-safe-area-context": url(
     "export const SafeAreaView='SafeAreaView';"
@@ -79,15 +79,23 @@ const replacements = {
   "@/features/auth/services/session": url(
     "export const session={request:(path,options)=>globalThis.__home.request(path,options)};"
   ),
-  "@/api/createApiClient": url("export class ApiError extends Error {}"),
+  "@/api/createApiClient": url(compile(await read("api/createApiClient.ts"))),
   "@/features/home/stores/useHomeData": url(
     "export const useHomeData=()=>globalThis.__homeSnapshot;"
   ),
-  "@/features/home/services/createHomeResource": url(
-    compile(await read("features/home/services/createHomeResource.ts"))
+  "@/features/notifications/services/notificationApi": url(
+    compile(await read("features/notifications/services/notificationApi.ts"))
   ),
+  "@/features/home/services/feedActions": url(
+    compile(await read("features/home/services/feedActions.ts"))
+  ),
+  "expo-secure-store": url(`
+    const saved=new Map();
+    export const getItemAsync=async key=>saved.get(key)??null;
+    export const setItemAsync=async (key,data)=>{saved.set(key,data);};
+  `),
   "@/features/home/stores/homeResource": url(
-    "export const homeResource={load:id=>globalThis.__home.loads.push(id)};export const createDatedHomeResource=()=>({load:homeResource.load,reset:()=>{}});"
+    "export const homeResource={load:id=>globalThis.__home.loads.push(id),refresh:()=>globalThis.__home.loads.push('refresh')};export const createDatedHomeResource=()=>({...homeResource,reset:()=>{}});"
   ),
   "@/features/moderation/hooks/useFeedModeration": url(
     "export const useFeedModeration=()=>({menu:null,dialog:null,toast:'',openMenu(){},closeMenu(){},closeDialog(){},confirm(){},choose(){},closeToast(){}});"
@@ -104,6 +112,11 @@ async function load(file, extra = {}) {
       .replaceAll(`from "${from}"`, `from "${to}"`);
   return { module: await import(url(code)), code };
 }
+const { ApiError } = await import(replacements["@/api/createApiClient"]);
+const home = await load("features/home/services/createHomeResource.ts");
+replacements["@/features/home/services/createHomeResource"] = url(home.code);
+const history = await load("features/home/stores/dailyPokes.ts");
+replacements["@/features/home/stores/dailyPokes"] = url(history.code);
 const {
   module: { FeedCard },
   code: feedCode,
@@ -453,4 +466,351 @@ test("home shares the displayed date and quote fields for own and friend cards",
   } finally {
     globalThis.__homeSnapshot = snapshot;
   }
+});
+
+function feedAction(render, index = 0) {
+  const card = all(render()).filter((node) => node.type === "FeedCard")[index];
+  const action = all(FeedCard(card.props)).find(
+    (node) => node.type?.name === "FeedAction"
+  );
+  return action?.type(action.props);
+}
+
+function useFeedItems(t, rows, date = home.module.localDateKey()) {
+  globalThis.__homeSnapshot = {
+    ...snapshot,
+    date,
+    data: { ...snapshot.data, items: rows },
+  };
+  t.after(() => {
+    globalThis.__homeSnapshot = snapshot;
+    history.module.dailyPokes.reset();
+  });
+  return harness(HomeScreen);
+}
+
+test("past dates keep the home layout for both posted and unwritten quotes without allowing pokes", async (t) => {
+  const posted = { ...items[0], tagStatus: "NONE" };
+  const unwritten = { ...items[1], memberId: 83, id: 83 };
+  const today = useFeedItems(t, [posted, { ...unwritten, canPoke: true }]);
+  const cards = (render) =>
+    all(render())
+      .filter((node) => node.type === "FeedCard")
+      .map((node) => FeedCard(node.props));
+  const layout = (card) =>
+    all(card).map(({ type, props }) => [
+      type,
+      props.style,
+      props.variant,
+      props.content,
+      props.muted,
+      props.label,
+    ]);
+  today.render();
+  await new Promise((resolve) => setImmediate(resolve));
+  const current = cards(today.render);
+  assert.equal(feedAction(today.render, 1).props.disabled, false);
+
+  const pastDate = "2020-01-02";
+  globalThis.__homeSnapshot = {
+    ...snapshot,
+    date: pastDate,
+    data: { ...snapshot.data, items: [posted, unwritten] },
+  };
+  const past = harness(HomeScreen, { feedDate: pastDate, onClose() {} });
+  const dated = cards(past.render);
+  assert.deepEqual(dated.map(layout), current.map(layout));
+  const button = feedAction(past.render, 1);
+  assert.equal(text(button), "콕 찌르기");
+  assert.equal(button.props.disabled, true);
+  assert.equal(button.props.onPress, undefined);
+  assert.equal(button.props.accessibilityState.busy, false);
+});
+
+test("a repeated poke only shows a toast, including after reopening the feed", async (t) => {
+  const sent = [];
+  const { render, state } = useFeedItems(t, [
+    { ...items[1], canPoke: true },
+    items[1],
+  ]);
+  let complete;
+  state.request = (path, opts) =>
+    new Promise((resolve) => {
+      sent.push([path, opts]);
+      complete = resolve;
+    });
+  assert.equal(feedAction(render).props.disabled, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const action = feedAction(render);
+  assert.equal(text(action), "콕 찌르기");
+  assert.equal(feedAction(render, 1), undefined);
+  const first = action.props.onPress();
+  await action.props.onPress();
+  assert.equal(feedAction(render).props.disabled, true);
+  const toast = (renderHome) =>
+    all(renderHome()).find((node) => node.type === "ToastMessage").props
+      .message;
+  assert.equal(toast(render), "");
+  assert.deepEqual(sent, [
+    ["/api/pokes/2", { method: "POST", ignoreResponseBody: true }],
+  ]);
+  complete();
+  await first;
+  assert.equal(toast(render), "콕 찔렀습니다.");
+  const checkRepeat = async (renderHome) => {
+    const button = feedAction(renderHome);
+    assert.equal(text(button), "콕 찔렀어요");
+    assert.equal(button.props.disabled, false);
+    assert.equal(button.props.accessibilityState.busy, false);
+    await button.props.onPress();
+    assert.equal(toast(renderHome), "오늘은 이미 콕 찔렀어요.");
+    assert.equal(sent.length, 1);
+  };
+  state.request = async (path, opts) => sent.push([path, opts]);
+  await checkRepeat(render);
+  history.module.dailyPokes.reset();
+  const again = harness(HomeScreen);
+  again.state.request = state.request;
+  feedAction(again.render);
+  await new Promise((resolve) => setImmediate(resolve));
+  await checkRepeat(again.render);
+});
+
+test("a failed poke can be retried and another account does not inherit the previous send", async (t) => {
+  const { render, state } = useFeedItems(t, [{ ...items[1], canPoke: true }]);
+  const data = globalThis.__homeSnapshot.data;
+  globalThis.__homeSnapshot.data = {
+    ...data,
+    profile: { ...data.profile, id: 55 },
+  };
+  state.request = async () => {
+    throw new Error("offline");
+  };
+  render();
+  await new Promise((resolve) => setImmediate(resolve));
+  await feedAction(render).props.onPress();
+  assert.equal(feedAction(render).props.disabled, false);
+  assert.equal(
+    all(render()).find((n) => n.type === "ToastMessage").props.message,
+    "콕 찌르기에 실패했습니다."
+  );
+  state.request = async () => {};
+  await feedAction(render).props.onPress();
+  assert.equal(text(feedAction(render)), "콕 찔렀어요");
+  globalThis.__homeSnapshot.data = {
+    ...data,
+    profile: { ...data.profile, id: 56 },
+  };
+  render();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(text(feedAction(render)), "콕 찌르기");
+  assert.equal(feedAction(render).props.disabled, false);
+});
+
+test("a focused home reloads at midnight and checks the date when returning from background", (t) => {
+  const now = new Date(2026, 11, 20, 23, 59, 59, 0).getTime();
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
+  const { render, state } = useFeedItems(t, []);
+  render();
+  const blur = state.focus();
+  assert.equal(state.loads.length, 1);
+  t.mock.timers.tick(1000);
+  assert.equal(state.loads.length, 2);
+  state.onAppState("active");
+  assert.equal(state.loads.length, 2);
+  t.mock.timers.setTime(now + 86400000 * 2);
+  state.onAppState("active");
+  assert.equal(state.loads.length, 3);
+  blur();
+  t.mock.timers.tick(2000);
+  assert.equal(state.loads.length, 3);
+});
+
+test("only new and rejected tag requests allow confirmation, including cards with existing tags", async (t) => {
+  const rows = [
+    "NONE",
+    "REJECTED",
+    "ACCEPTED",
+    "PENDING",
+    "TAGGED",
+    "ERROR",
+    "LOADING",
+  ].flatMap((tagStatus, index) =>
+    [[], ["친구"]].map((tags, j) => ({
+      ...items[0],
+      id: index * 2 + j + 1,
+      tagStatus,
+      tags,
+    }))
+  );
+  const { render, state } = useFeedItems(t, rows);
+  const posts = [];
+  state.request = async (path, options) => posts.push([path, options.method]);
+  const dialog = () =>
+    all(render()).find((n) => n.props.confirmLabel === "요청하기");
+  for (const [i, row] of rows.entries()) {
+    const button = feedAction(render, i);
+    if (row.tagStatus === "TAGGED") {
+      assert.equal(button, undefined);
+      continue;
+    }
+    const canSend = ["NONE", "REJECTED"].includes(row.tagStatus);
+    if (!row.tags.length) assert.equal(button.props.disabled, !canSend);
+    if (row.tagStatus === "REJECTED")
+      assert.equal(button.props.accessibilityLabel, "태그 다시 요청하기");
+    if (row.tagStatus === "ACCEPTED")
+      assert.equal(button.props.accessibilityLabel, "태그 재요청 불가");
+    button.props.onPress?.();
+    if (canSend) {
+      await dialog().props.onConfirm();
+    } else {
+      assert.equal(dialog(), undefined);
+      if (row.tags.length) {
+        const toast = all(render()).find((n) => n.type === "ToastMessage").props
+          .message;
+        assert.ok(toast);
+        if (row.tagStatus === "ACCEPTED")
+          assert.equal(toast, "이미 수락된 태그 요청이에요.");
+      }
+    }
+  }
+  assert.deepEqual(
+    posts,
+    [1, 2, 3, 4].map((id) => [`/api/quotes/${id}/tag-request`, "POST"])
+  );
+});
+
+test("tag menu switches between add and edit and omits the redundant action inside editing", () => {
+  for (const tags of [[], ["친구"]]) {
+    let edited = false;
+    const props = {
+      quote: { id: 4, nickname: "글쓴이", content: "오늘", tags },
+      tagMenuOpen: true,
+      onTagMenuChange() {},
+    };
+    const card = TodayQuote({
+      ...props,
+      onEditTags: () => {
+        edited = true;
+      },
+    });
+    const edit = all(card).find(
+      (n) =>
+        n.type === "Pressable" &&
+        text(n) === (tags.length ? "수정하기" : "추가하기")
+    );
+    edit.props.onPress();
+    assert.ok(edited);
+    const preview = TodayQuote({ ...props, showShare: false });
+    assert.doesNotMatch(text(preview), /추가하기|수정하기/);
+    assert.equal(
+      all(preview).find((node) => node.type?.name === "FeedIcon").props.onPress,
+      undefined
+    );
+  }
+});
+
+test("the stored poke history is per friend and day, even if two sends finish out of order", async (t) => {
+  const pokes = history.module.dailyPokes;
+  t.after(() => pokes.reset());
+  const day = "2026-12-20";
+  await pokes.load(81, day);
+  let finish;
+  const first = pokes.send(
+    81,
+    day,
+    8,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  assert.equal(
+    await pokes.send(81, day, 8, async () => assert.fail("duplicate")),
+    false
+  );
+  assert.equal(await pokes.send(81, day, 9, async () => {}), true);
+  finish();
+  assert.equal(await first, true);
+  pokes.reset();
+  await pokes.load(81, day);
+  assert.deepEqual([...pokes.getSnapshot().sent].sort(), [8, 9]);
+  await pokes.load(81, "2026-12-21");
+  assert.deepEqual(pokes.getSnapshot().sent, []);
+  assert.equal(
+    await pokes.send(81, day, 8, async () => assert.fail("yesterday")),
+    false
+  );
+  assert.equal(await pokes.send(81, "2026-12-21", 8, async () => {}), true);
+});
+
+test("yesterday's action cannot send after midnight even if the tap was already queued", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date(2026, 11, 20, 23, 59, 59).getTime(),
+  });
+  const { render, state } = useFeedItems(t, [
+    { ...items[1], memberId: 92, canPoke: true },
+  ]);
+  const posts = [];
+  state.request = async (path) => posts.push(path);
+  render();
+  await new Promise((resolve) => setImmediate(resolve));
+  const before = feedAction(render);
+  t.mock.timers.tick(1000);
+  await before.props.onPress();
+  assert.deepEqual(posts, []);
+  const after = feedAction(render);
+  assert.equal(text(after), "콕 찌르기");
+  assert.equal(after.props.disabled, true);
+  assert.equal(after.props.onPress, undefined);
+});
+
+test("an in-flight poke cannot mark another account's friend as poked", async (t) => {
+  const pokes = history.module.dailyPokes;
+  t.after(() => pokes.reset());
+  const day = "2026-12-20";
+  await pokes.load(90, day);
+  let finish;
+  const pending = pokes.send(
+    90,
+    day,
+    7,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  pokes.reset();
+  await pokes.load(91, day);
+  finish();
+  assert.equal(await pending, false);
+  assert.deepEqual(pokes.getSnapshot().sent, []);
+  assert.equal(await pokes.send(91, day, 7, async () => {}), true);
+});
+
+test("a changed tag status is checked again at confirmation and duplicate responses refresh the card", async (t) => {
+  const row = { ...items[0], tags: [], tagStatus: "NONE" };
+  const { render, state } = useFeedItems(t, [row]);
+  const dialog = () =>
+    all(render()).find((node) => node.props.confirmLabel === "요청하기");
+  let posts = 0;
+  state.request = async () => {
+    posts++;
+    throw new ApiError(400, "400-1");
+  };
+  feedAction(render).props.onPress();
+  globalThis.__homeSnapshot.data.items = [{ ...row, tagStatus: "ACCEPTED" }];
+  await dialog().props.onConfirm();
+  assert.equal(posts, 0);
+  assert.equal(dialog(), undefined);
+  globalThis.__homeSnapshot.data.items = [{ ...row, tagStatus: "REJECTED" }];
+  feedAction(render).props.onPress();
+  await dialog().props.onConfirm();
+  assert.equal(posts, 1);
+  assert.deepEqual(state.loads, ["refresh"]);
+  assert.equal(
+    all(render()).find((node) => node.type === "ToastMessage").props.message,
+    "이미 태그를 요청했습니다."
+  );
 });

@@ -1,3 +1,5 @@
+export type TagRequestStatus = "NONE" | "PENDING" | "ACCEPTED" | "REJECTED";
+
 export type FeedItem = {
   id: number;
   memberId?: number;
@@ -10,7 +12,8 @@ export type FeedItem = {
   timeAgo?: string;
   isAiGenerated?: boolean;
   isBookmarked?: boolean;
-  myTagStatus?: "TAGGED" | "REQUESTED" | "NONE";
+  tagStatus?: TagRequestStatus | "TAGGED" | "LOADING" | "ERROR";
+  canPoke?: boolean;
 };
 export type FeedGroup = { id: number; name: string };
 export type MyQuote = {

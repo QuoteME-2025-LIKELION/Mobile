@@ -39,6 +39,7 @@ export function HomeScreen({
     hasUnreadNotifications,
     openNotifications,
     ownQuoteError,
+    pokeError,
     refresh,
     refreshing,
     refreshError,
@@ -67,6 +68,8 @@ export function HomeScreen({
     clearActionToast,
     bookmarkPendingIds,
     toggleBookmark,
+    getPokeAction,
+    showTagInfo,
     tagTarget,
     tagPending,
     requestTag,
@@ -237,8 +240,10 @@ export function HomeScreen({
                   item.content === null ? undefined : () => toggleBookmark(item)
                 }
                 bookmarkPending={bookmarkPendingIds.includes(item.id)}
+                poke={getPokeAction(item)}
+                onTagInfo={showTagInfo}
                 onRequestTag={
-                  item.content !== null && item.myTagStatus === "NONE"
+                  item.tagStatus === "NONE" || item.tagStatus === "REJECTED"
                     ? () => openTagRequest(item)
                     : undefined
                 }
@@ -316,7 +321,9 @@ export function HomeScreen({
             ? "홈을 불러오지 못했어요."
             : ownQuoteError
               ? "내 명언을 불러오지 못했어요."
-              : ""
+              : pokeError
+                ? "친구 목록을 불러오지 못했어요."
+                : ""
         }
         onClose={
           share.toast

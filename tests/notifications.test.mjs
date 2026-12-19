@@ -88,6 +88,8 @@ async function environment() {
   imports["@/features/quote-tags/services/quoteTagsApi"] = url(quoteTags.code);
   const api = await load("features/notifications/services/notificationApi.ts");
   imports["@/features/notifications/services/notificationApi"] = url(api.code);
+  const actions = await load("features/home/services/feedActions.ts");
+  imports["@/features/home/services/feedActions"] = url(actions.code);
   const home = await load("features/home/services/createHomeResource.ts");
   imports["@/features/home/services/createHomeResource"] = url(home.code);
   imports["@/features/auth/services/session"] = url(

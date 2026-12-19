@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { session } from "@/features/auth/services/session";
 import { ApiError } from "@/api/createApiClient";
 import type { FeedItem, MyQuote } from "../types/homeTypes";
-import { BackHandler } from "react-native";
+import { AppState, BackHandler } from "react-native";
+import { localDateKey } from "../services/createHomeResource";
+import { usePokes } from "./usePokes";
 import { createDatedHomeResource, homeResource } from "../stores/homeResource";
 import { useHomeData } from "../stores/useHomeData";
-// 홈과 날짜별 피드의 데이터 조회, 태그 요청, 북마크를 화면에 연결한다.
+// 홈과 날짜별 피드의 데이터 조회 및 카드 동작을 관리한다.
 export function useHomeFeed(feedDate?: string) {
   const [resource] = useState(() =>
     feedDate ? createDatedHomeResource(feedDate) : homeResource
@@ -20,6 +22,7 @@ export function useHomeFeed(feedDate?: string) {
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [actionToast, setActionToast] = useState("");
+  const getPokeAction = usePokes(state, setActionToast);
   const [tagTarget, setTagTarget] = useState<FeedItem | null>(null);
   const [tagPending, setTagPending] = useState(false);
   const tagSaving = useRef(false);
@@ -28,6 +31,28 @@ export function useHomeFeed(feedDate?: string) {
   useFocusEffect(
     useCallback(() => {
       void resource.load();
+      let today = localDateKey();
+      let timer: ReturnType<typeof setTimeout>;
+      function checkDate() {
+        clearTimeout(timer);
+        const now = new Date();
+        const next = localDateKey(now);
+        if (next !== today) {
+          today = next;
+          void resource.load();
+        }
+        const midnight = new Date(now);
+        midnight.setHours(24, 0, 0, 0);
+        timer = setTimeout(checkDate, midnight.getTime() - now.getTime());
+      }
+      checkDate();
+      const subscription = AppState.addEventListener("change", (next) => {
+        if (next === "active") checkDate();
+      });
+      return () => {
+        clearTimeout(timer);
+        subscription.remove();
+      };
     }, [resource])
   );
   const closeMenus = () => {
@@ -62,6 +87,13 @@ export function useHomeFeed(feedDate?: string) {
 
   async function requestTag() {
     if (!tagTarget || tagSaving.current) return;
+    const current = state.data?.items.find(
+      (item) => item.content !== null && item.id === tagTarget.id
+    );
+    if (current?.tagStatus !== "NONE" && current?.tagStatus !== "REJECTED") {
+      setTagTarget(null);
+      return;
+    }
     tagSaving.current = true;
     setTagPending(true);
     try {
@@ -72,11 +104,15 @@ export function useHomeFeed(feedDate?: string) {
       setActionToast("태그가 요청되었습니다.");
       await resource.load();
     } catch (error) {
+      const duplicate =
+        error instanceof ApiError &&
+        (error.status === 409 ||
+          error.code === "400-1" ||
+          error.code === "400-2");
       setActionToast(
-        error instanceof ApiError && error.status === 409
-          ? "이미 태그를 요청했습니다."
-          : "태그 요청에 실패했습니다."
+        duplicate ? "이미 태그를 요청했습니다." : "태그 요청에 실패했습니다."
       );
+      if (duplicate) resource.refresh();
     } finally {
       tagSaving.current = false;
       setTagPending(false);
@@ -87,6 +123,7 @@ export function useHomeFeed(feedDate?: string) {
   return {
     status: state.status,
     ownQuoteError: state.ownQuoteError,
+    pokeError: state.pokeError,
     refreshing: Boolean(state.refreshing),
     refreshError: Boolean(state.refreshError),
     refresh: resource.refresh,
@@ -101,6 +138,8 @@ export function useHomeFeed(feedDate?: string) {
     clearActionToast: () => setActionToast(""),
     bookmarkPendingIds,
     toggleBookmark,
+    getPokeAction,
+    showTagInfo: setActionToast,
     tagTarget,
     tagPending,
     requestTag,

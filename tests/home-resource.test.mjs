@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import test from "node:test";
 import { readSource } from "./helpers/readSource.mjs";
 import ts from "typescript";
@@ -12,13 +13,13 @@ const compile = async (file) =>
     },
   }).outputText;
 const api = await compile("features/notifications/services/notificationApi.ts");
+const actions = await compile("features/home/services/feedActions.ts");
 const source = await compile("features/home/services/createHomeResource.ts");
 const { createHomeResource, mapQuoteList, localDateKey } = await import(
   url(
-    source.replace(
-      "@/features/notifications/services/notificationApi",
-      url(api)
-    )
+    source
+      .replace("@/features/notifications/services/notificationApi", url(api))
+      .replace("@/features/home/services/feedActions", url(actions))
   )
 );
 const profile = {
@@ -316,4 +317,207 @@ test("home pull refresh keeps the previously loaded feed if the request fails", 
   unsubscribe();
   assert.equal(resource.getSnapshot().refreshing, false);
   assert.equal(resource.getSnapshot().data, previous);
+});
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("today's group only allows pokes to confirmed friends; history and posted quotes are excluded", async () => {
+  const { request } = fixture({
+    quotes: {
+      ...quotes,
+      unwrittenMembers: [1, 2, 3].map((memberId) => ({
+        memberId,
+        nickname: "동명이인",
+      })),
+      otherQuotes: [
+        {
+          id: 2,
+          authorNickname: "작성자",
+          content: "명언",
+          myTagStatus: "TAGGED",
+        },
+      ],
+    },
+  });
+  let lookups = 0;
+  const load = async (path, options) => {
+    if (path === "/api/settings/friends-list") {
+      if (++lookups > 1) throw new Error("offline");
+      return [{ id: 2, nickname: "동명이인" }];
+    }
+    return request(path, options);
+  };
+  const feed = createHomeResource(load);
+  const eligible = (resource) =>
+    resource
+      .getSnapshot()
+      .data.items.filter((item) => item.canPoke)
+      .map((item) => item.memberId);
+  await feed.load();
+  assert.deepEqual(eligible(feed), [2, 3]);
+  assert.equal(lookups, 0);
+  await feed.load(7);
+  await settle();
+  assert.deepEqual(eligible(feed), [2]);
+  const dated = createHomeResource(load, "2020-12-31");
+  await dated.load(7);
+  assert.deepEqual(eligible(dated), []);
+  assert.equal(lookups, 1);
+  await feed.load(7);
+  await settle();
+  assert.equal(feed.getSnapshot().status, "success");
+  assert.equal(feed.getSnapshot().pokeError, true);
+  assert.deepEqual(eligible(feed), []);
+});
+
+test("tag history distinguishes accepted then removed, rejected, pending, and failed lookups", async () => {
+  const history = ["ACCEPTED", "REJECTED", "PENDING", "NONE", "bad", null];
+  const otherQuotes = Array.from({ length: 9 }, (_, i) => ({
+    id: i + 1,
+    content: "명언",
+    authorNickname: "친구",
+    myTagStatus: "NONE",
+  }));
+  otherQuotes[6].myTagStatus = "TAGGED";
+  otherQuotes[7].tags = [{ memberId: 1 }];
+  otherQuotes[7].taggedNicknames = [profile.nickname];
+  otherQuotes[8].myTagStatus = "REQUESTED";
+  otherQuotes[8].tags = [{ memberId: 19, nickname: "다른 친구" }];
+  const { request } = fixture({ quotes: { ...quotes, otherQuotes } });
+  const checks = [];
+  let active = 0,
+    maxActive = 0;
+  const feed = createHomeResource(async (path, options) => {
+    const match = path.match(/^\/api\/quotes\/(\d+)\/my-tag-request$/);
+    if (!match) return request(path, options);
+    const id = Number(match[1]);
+    checks.push(id);
+    maxActive = Math.max(maxActive, ++active);
+    await settle();
+    active--;
+    if (id === 9) return { status: "REJECTED" };
+    if (!history[id - 1]) throw new Error("offline");
+    return { status: history[id - 1] };
+  });
+  await feed.load();
+  const statuses = () => feed.getSnapshot().data.items.map((i) => i.tagStatus);
+  assert.equal(statuses()[0], "LOADING");
+  await settle();
+  await settle();
+  assert.equal(maxActive, 4);
+  assert.deepEqual(checks, [1, 2, 3, 4, 5, 6, 9]);
+  assert.deepEqual(feed.getSnapshot().data.items[7].tags, [profile.nickname]);
+  assert.deepEqual(feed.getSnapshot().data.items[8].tags, ["다른 친구"]);
+  assert.deepEqual(statuses(), [
+    "ACCEPTED",
+    "REJECTED",
+    "PENDING",
+    "NONE",
+    "ERROR",
+    "ERROR",
+    "TAGGED",
+    "TAGGED",
+    "REJECTED",
+  ]);
+  assert.equal(feed.getSnapshot().status, "success");
+});
+
+test("a previous filter's late tag history cannot change the current feed", async () => {
+  const pending = deferred();
+  const { request } = fixture({
+    quotes: {
+      ...quotes,
+      otherQuotes: [
+        {
+          id: 100,
+          content: "하나",
+          authorNickname: "친구",
+          myTagStatus: "NONE",
+        },
+      ],
+    },
+  });
+  let old;
+  const feed = createHomeResource(async (path, options) => {
+    if (!path.endsWith("/my-tag-request")) return request(path, options);
+    if (old) return { status: "ACCEPTED" };
+    old = options.signal;
+    return pending.promise;
+  });
+  await feed.load();
+  await feed.load(7);
+  assert.ok(old.aborted);
+  pending.resolve({ status: "NONE" });
+  await settle();
+  assert.equal(feed.getSnapshot().data.items[0].tagStatus, "ACCEPTED");
+});
+
+test("a slow group friendship check does not delay quotes or overwrite a new filter", async () => {
+  const pending = deferred();
+  const { request } = fixture({
+    quotes: {
+      ...quotes,
+      otherQuotes: [
+        {
+          id: 11,
+          authorNickname: "작성자",
+          content: "명언",
+          myTagStatus: "TAGGED",
+        },
+      ],
+      unwrittenMembers: [{ memberId: 2, nickname: "미작성자" }],
+    },
+  });
+  const feed = createHomeResource((path, options) =>
+    path === "/api/settings/friends-list"
+      ? pending.promise
+      : request(path, options)
+  );
+  await feed.load(7);
+  assert.equal(feed.getSnapshot().status, "success");
+  assert.equal(feed.getSnapshot().data.items[0].content, "명언");
+  assert.ok(!feed.getSnapshot().data.items[1].canPoke);
+  await feed.load(null);
+  pending.resolve([]);
+  await settle();
+  assert.equal(feed.getSnapshot().data.items[1].canPoke, true);
+});
+
+test("a failed refresh resumes pending tag checks on the retained cards", async () => {
+  const pending = deferred();
+  const { request } = fixture({
+    quotes: {
+      ...quotes,
+      otherQuotes: [
+        { id: 10, authorNickname: "첫째", content: "명언" },
+        { id: 20, authorNickname: "둘째", content: "명언" },
+      ],
+    },
+  });
+  let finished = 0,
+    retry = 0;
+  const feed = createHomeResource(async (path, options) => {
+    if (path === "/api/quotes/10/my-tag-request") {
+      finished++;
+      return { status: "REJECTED" };
+    }
+    if (path === "/api/quotes/20/my-tag-request") {
+      if (++retry === 1) return pending.promise;
+      return { status: "ACCEPTED" };
+    }
+    if (path.startsWith("/api/quotes?") && retry) throw new Error("offline");
+    return request(path, options);
+  });
+  await feed.load();
+  assert.equal(feed.getSnapshot().data.items[1].tagStatus, "LOADING");
+  feed.refresh();
+  await settle();
+  pending.resolve({ status: "NONE" });
+  await settle();
+  assert.ok(feed.getSnapshot().refreshError);
+  assert.deepEqual(
+    feed.getSnapshot().data.items.map((item) => item.tagStatus),
+    ["REJECTED", "ACCEPTED"]
+  );
+  assert.deepEqual([finished, retry], [1, 2]);
 });

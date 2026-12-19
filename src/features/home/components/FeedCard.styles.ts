@@ -53,6 +53,7 @@ export const styles = StyleSheet.create({
     fontWeight: "500",
     letterSpacing: -0.24,
   },
+  disabled: { color: colors["grey-400"] },
   icon: { width: 20, height: 20 },
   actions: { flexDirection: "row", alignItems: "center", gap: 12 },
 });
