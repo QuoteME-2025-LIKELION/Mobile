@@ -42,6 +42,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "eas-build-pre-install": "node scripts/prepare-android-build.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

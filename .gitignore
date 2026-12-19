@@ -17,6 +17,13 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*.keystore
+*.aab
+*.apk
+*.apks
+/credentials.json
+/credentials/
+/keystore.properties
 
 # Metro
 .metro-health-check*
@@ -30,9 +37,13 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
-/google-services.json
+# Local environment and native service configuration
+.env
+.env.*
+!.env.example
+google-services*.json
+GoogleService-Info*.plist
+*-firebase-adminsdk-*.json
 
 # typescript
 *.tsbuildinfo
