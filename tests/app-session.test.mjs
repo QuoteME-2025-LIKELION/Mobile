@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
@@ -381,11 +382,11 @@ test("transport timeout and caller abort stop waiting", async () => {
   );
 });
 
-test("root navigator protects every development screen behind the real session", async () => {
+test("both builds protect home, profile and push responses with the real session", async () => {
   let code = compile(await source("app/_layout.tsx"));
   const modules = {
     "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
-    react: url("export const useEffect=()=>{};"),
+    react: url("export const useEffect=fn=>fn();"),
     "expo-font": url("export const useFonts=()=>[true,null];"),
     "expo-splash-screen": url(
       "export const preventAutoHideAsync=()=>{},hideAsync=()=>{};"
@@ -407,7 +408,7 @@ test("root navigator protects every development screen behind the real session",
       "export const AccountDeleteCompleteScreen='AccountDeleteComplete';"
     ),
     "@/features/notifications/services/androidPushResponses": url(
-      "export const listenForAndroidPushResponses=()=>undefined;"
+      "export const listenForAndroidPushResponses=()=>globalThis.__listening=true;"
     ),
     "@/features/notifications/services/androidPushTokens": url(
       "export const startAndroidPushRegistration=()=>undefined;"
@@ -423,16 +424,29 @@ test("root navigator protects every development screen behind the real session",
     !node || typeof node !== "object"
       ? []
       : [node, ...[node.props?.children].flat(Infinity).flatMap(all)];
-  globalThis.__DEV__ = true;
-  for (const status of ["anonymous", "authenticated"]) {
-    globalThis.__rootSession = { status, member: { profileCompleted: true } };
-    const guards = all(Root())
-      .filter((node) => node.type === "Protected")
-      .map((node) => node.props.guard);
-    assert.deepEqual(
-      guards,
-      status === "anonymous" ? [true, false, false] : [false, false, true]
-    );
+  for (const dev of [true, false]) {
+    globalThis.__DEV__ = dev;
+    for (const [member, first] of [
+      [null, "index"],
+      [{ id: 1, profileCompleted: false }, "profile"],
+      [{ id: 1, profileCompleted: true }, "home"],
+    ]) {
+      globalThis.__rootSession = {
+        status: member ? "authenticated" : "anonymous",
+        member,
+      };
+      globalThis.__listening = false;
+      const groups = all(Root()).filter(
+        (n) => n.type === "Protected" && n.props.guard
+      );
+      assert.equal(groups.length, 1);
+      const screens = all(groups[0])
+        .filter((n) => n.type === "Screen")
+        .map((n) => n.props.name);
+      assert.equal(screens[0], first);
+      assert.equal(screens.includes("account-setting"), first === "home");
+      assert.equal(globalThis.__listening, first === "home");
+    }
   }
   for (const status of ["loading", "error"]) {
     globalThis.__rootSession = { status };
@@ -442,14 +456,6 @@ test("root navigator protects every development screen behind the real session",
       false
     );
   }
-  globalThis.__DEV__ = false;
-  globalThis.__rootSession = { status: "authenticated" };
-  assert.deepEqual(
-    all(Root())
-      .filter((node) => node.type === "Protected")
-      .map((node) => node.props.guard),
-    [true, false, false]
-  );
 });
 
 test("wrong account input stays on the sign-in screen without a refresh or storage reset", async () => {

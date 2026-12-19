@@ -28,7 +28,12 @@ export function AccountSettingsScreen() {
             />
           ) : null}
           <Pressable
-            disabled={account.loading || account.loadError || account.saving}
+            disabled={
+              account.loading ||
+              account.loadError ||
+              account.saving ||
+              !!account.linking
+            }
             accessibilityRole="button"
             accessibilityLabel="성별 변경"
             accessibilityState={{ expanded: account.sheet === "gender" }}
@@ -43,7 +48,12 @@ export function AccountSettingsScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            disabled={account.loading || account.loadError || account.saving}
+            disabled={
+              account.loading ||
+              account.loadError ||
+              account.saving ||
+              !!account.linking
+            }
             accessibilityLabel="출생연도 변경"
             accessibilityState={{ expanded: account.sheet === "birth" }}
             onPress={() => account.openSheet("birth")}
@@ -54,30 +64,33 @@ export function AccountSettingsScreen() {
               {account.birthYear ? `${account.birthYear}년` : "—"}
             </AppText>
           </Pressable>
-          <Pressable
-            onPress={account.openBlocked}
-            accessibilityRole="button"
-            accessibilityLabel={`차단 목록 ${account.blockedCount}명`}
-            style={styles.infoRow}
-          >
-            <AppText style={styles.label}>차단 목록</AppText>
-            <View style={styles.blockedValue}>
-              <AppText style={styles.value}>{account.blockedCount}명</AppText>
-              <View style={styles.chevron} />
-            </View>
-          </Pressable>
+          {__DEV__ && (
+            <Pressable
+              onPress={account.openBlocked}
+              disabled={!!account.linking}
+              accessibilityRole="button"
+              accessibilityLabel={`차단 목록 ${account.blockedCount}명`}
+              style={styles.infoRow}
+            >
+              <AppText style={styles.label}>차단 목록</AppText>
+              <View style={styles.blockedValue}>
+                <AppText style={styles.value}>{account.blockedCount}명</AppText>
+                <View style={styles.chevron} />
+              </View>
+            </Pressable>
+          )}
           <View style={styles.linkedSection}>
             <AppText accessibilityRole="header" style={styles.sectionTitle}>
               계정 연동
             </AppText>
             {[
               {
-                provider: "GOOGLE",
+                provider: "google" as const,
                 label: "구글",
                 icon: require("@/assets/images/account/google.png"),
               },
               {
-                provider: "KAKAO",
+                provider: "kakao" as const,
                 label: "카카오",
                 icon: require("@/assets/images/account/kakao.png"),
               },
@@ -92,17 +105,27 @@ export function AccountSettingsScreen() {
                   />
                 </View>
                 <AppText style={styles.providerName}>{item.label}</AppText>
-                {account.linkedProviders?.includes(item.provider) ? (
+                {account.linkedProviders?.includes(
+                  item.provider.toUpperCase()
+                ) ? (
                   <AppText style={styles.value}>연동됨</AppText>
                 ) : account.linkedProviders ? (
                   <Pressable
-                    disabled
+                    disabled={!account.canLink}
+                    onPress={() => void account.linkAccount(item.provider)}
                     accessibilityRole="button"
                     accessibilityLabel={`${item.label} 계정 연동하기`}
-                    accessibilityState={{ disabled: true }}
+                    accessibilityState={{
+                      disabled: !account.canLink,
+                      busy: account.linking === item.provider,
+                    }}
                     style={styles.linkButton}
                   >
-                    <AppText style={styles.value}>연동하기</AppText>
+                    {account.linking === item.provider ? (
+                      <ActivityIndicator color={colors.primary} />
+                    ) : (
+                      <AppText style={styles.value}>연동하기</AppText>
+                    )}
                   </Pressable>
                 ) : null}
               </View>
@@ -114,10 +137,10 @@ export function AccountSettingsScreen() {
             accessibilityRole="button"
             accessibilityLabel="로그아웃"
             accessibilityState={{
-              disabled: account.logoutPending,
+              disabled: account.logoutPending || !!account.linking,
               busy: account.logoutPending,
             }}
-            disabled={account.logoutPending}
+            disabled={account.logoutPending || !!account.linking}
             onPress={account.openLogout}
             style={styles.action}
           >
@@ -130,6 +153,7 @@ export function AccountSettingsScreen() {
           <Pressable
             accessibilityRole="button"
             onPress={account.openDelete}
+            disabled={!!account.linking}
             style={styles.action}
           >
             <AppText style={[styles.actionLabel, styles.danger]}>
@@ -168,6 +192,8 @@ export function AccountSettingsScreen() {
         }}
       />
       <ToastMessage
+        message={account.linkMessage}
+        onClose={account.clearLinkMessage}
         errorMessage={account.loadError ? "계정 정보를 불러오지 못했어요." : ""}
       />
     </SafeAreaView>

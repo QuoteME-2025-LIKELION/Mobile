@@ -7,19 +7,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  SocialButtons,
-  type AuthMode,
-  type SocialProvider,
-} from "./SocialButtons";
+import type { AuthMode, SocialProvider } from "../constants/socialAuth";
+import { SocialButtons } from "./SocialButtons";
 import { styles } from "./LoginSheet.styles";
 type Props = {
   visible: boolean;
   onClose: () => void;
+  pending: SocialProvider | null;
   onSelect?: (provider: SocialProvider, mode: AuthMode) => void;
 };
 
-export function LoginSheet({ visible, onClose, onSelect }: Props) {
+export function LoginSheet({ visible, onClose, pending, onSelect }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -53,7 +51,12 @@ export function LoginSheet({ visible, onClose, onSelect }: Props) {
               { paddingBottom: 68 + insets.bottom },
             ]}
           >
-            <SocialButtons mode="login" gap={24} onSelect={onSelect} />
+            <SocialButtons
+              mode="login"
+              gap={24}
+              pending={pending}
+              onSelect={onSelect}
+            />
           </ScrollView>
         </View>
       </View>

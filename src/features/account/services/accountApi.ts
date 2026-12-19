@@ -1,4 +1,5 @@
 import { session } from "@/features/auth/services/session";
+import type { LinkedAccount } from "@/features/auth/services/socialAuth";
 import type { Gender } from "../constants/accountOptions";
 
 type AccountInfo = {
@@ -6,7 +7,7 @@ type AccountInfo = {
   birthYear: string | null;
   gender: Gender | null;
   provider: string | null;
-  linkedAccounts: { provider: string }[];
+  linkedAccounts: LinkedAccount[];
 };
 
 export const getAccount = () =>

@@ -491,7 +491,7 @@ test("relative timestamps cover boundaries, future timestamps and invalid values
   assert.equal(formatNotificationTime(NaN, now), "");
   assert.equal(formatNotificationTime(now - 360 * 86400000, now), "1년 전");
 });
-test("notification route stays development-only", async () => {
+test("signed-in notifications are available in release builds", async () => {
   const { load } = await environment();
   const {
     module: { default: Route },
@@ -503,8 +503,7 @@ test("notification route stays development-only", async () => {
   const { render } = harness(Route);
   assert.equal(render().type, "NotificationsScreen");
   globalThis.__DEV__ = false;
-  assert.equal(Route().type, "Redirect");
-  assert.equal(Route().props.href, "/");
+  assert.equal(Route().type, "NotificationsScreen");
 });
 
 test("tag notifications target a quote when available and keep date-only feeds working", async () => {

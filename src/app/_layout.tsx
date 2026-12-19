@@ -44,8 +44,7 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError]);
 
   const canOpenPushResponse = Boolean(
-    __DEV__ &&
-      (fontsLoaded || fontError) &&
+    (fontsLoaded || fontError) &&
       pushMemberId !== undefined &&
       auth.member?.profileCompleted
   );
@@ -69,13 +68,12 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.primary },
           }}
         >
-          <Stack.Protected guard={auth.status !== "authenticated" || !__DEV__}>
+          <Stack.Protected guard={auth.status === "anonymous"}>
             <Stack.Screen name="index" />
           </Stack.Protected>
           <Stack.Protected
             guard={
               auth.status === "authenticated" &&
-              __DEV__ &&
               auth.member?.profileCompleted === false
             }
           >
@@ -84,7 +82,6 @@ export default function RootLayout() {
           <Stack.Protected
             guard={
               auth.status === "authenticated" &&
-              __DEV__ &&
               auth.member?.profileCompleted === true
             }
           >

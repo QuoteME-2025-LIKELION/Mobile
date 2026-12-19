@@ -92,15 +92,14 @@ test("keeps server news bodies inline, formats dates, and handles empty and fail
   );
 });
 
-test("notice routes stay gated outside development", async () => {
+test("signed-in notice routes are available in release builds", async () => {
   for (const [route, screen] of [["notice/index", "NoticesScreen"]]) {
     imports[`@/features/notices/screens/${screen}`] = url(
       `export const ${screen}='${screen}';`
     );
     const { default: Route } = await load(`app/${route}.tsx`);
     globalThis.__DEV__ = false;
-    assert.equal(Route().type, "Redirect");
-    assert.equal(Route().props.href, "/");
+    assert.equal(Route().type, screen);
     globalThis.__DEV__ = true;
     assert.equal(Route().type, screen);
   }

@@ -213,7 +213,7 @@ test("time picker closes via Android back and outside, and Done is separate", ()
     .props.onPress();
   assert.equal(done, 1);
 });
-test("notification settings route stays gated outside development", async () => {
+test("signed-in notification settings are available in release builds", async () => {
   imports[
     "@/features/notification-settings/screens/NotificationSettingsScreen"
   ] = url(
@@ -221,8 +221,7 @@ test("notification settings route stays gated outside development", async () => 
   );
   const { default: Route } = await load("app/notification-setting.tsx");
   globalThis.__DEV__ = false;
-  assert.equal(Route().type, "Redirect");
-  assert.equal(Route().props.href, "/");
+  assert.equal(Route().type, "NotificationSettingsScreen");
   globalThis.__DEV__ = true;
   assert.equal(Route().type, "NotificationSettingsScreen");
 });
