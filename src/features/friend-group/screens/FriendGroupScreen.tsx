@@ -8,10 +8,10 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { MemberSearch } from "../components/MemberSearch";
 import { AppText } from "@/components/AppText";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -156,31 +156,14 @@ export function FriendGroupScreen({ adding = false }: { adding?: boolean }) {
         }
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.search}>
-          <Image
-            source={require("@/assets/images/write/search.svg")}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            accessibilityLabel="친구 및 그룹 검색"
-            value={keyword}
-            onChangeText={(value) => {
-              setFriendMenu(null);
-              setKeyword(value);
-            }}
-            placeholder="검색어를 입력해 주세요"
-            placeholderTextColor={colors["grey-400"]}
-            autoCorrect={false}
-            style={styles.input}
-          />
-          {keyword ? (
-            <RowAction
-              label="×"
-              accessibilityLabel="검색어 지우기"
-              onPress={() => setKeyword("")}
-            />
-          ) : null}
-        </View>
+        <MemberSearch
+          label="친구 및 그룹 검색"
+          value={keyword}
+          onChangeText={(value) => {
+            setFriendMenu(null);
+            setKeyword(value);
+          }}
+        />
         {!searching && adding && (
           <>
             <View style={styles.guide}>

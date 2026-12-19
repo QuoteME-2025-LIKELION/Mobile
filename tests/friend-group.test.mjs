@@ -28,12 +28,14 @@ const modules = {
     export * from "${imports["expo-router"]}";
     import { useEffect } from "${react}";
     export const useNavigation = () => ({});
+    export const usePreventRemove = () => () => {};
     export const useLocalSearchParams = () => globalThis.__settings.params;
     export const useFocusEffect = fn => useEffect(() => fn() ?? (() => {}), [fn]);
   `),
   "react-native": url(`
     export * from "${imports["react-native"]}";
     export const Text = "Text", TextInput = "TextInput";
+    export const KeyboardAvoidingView = "KeyboardAvoidingView", Platform = { OS: "android" };
   `),
   "expo-image": url('export const Image = "Image";'),
   "expo-status-bar": url('export const StatusBar = "StatusBar";'),
@@ -73,8 +75,17 @@ const { ApiError } = await import(modules["@/api/createApiClient"]);
 modules["@/features/friend-group/services/friendGroupApi"] = await sourceUrl(
   "features/friend-group/services/friendGroupApi.ts"
 );
+modules["@/features/friend-group/components/MemberSearch"] = await sourceUrl(
+  "features/friend-group/components/MemberSearch.tsx"
+);
+const { MemberSearch } = await import(
+  modules["@/features/friend-group/components/MemberSearch"]
+);
 const { FriendGroupScreen } = await import(
   await sourceUrl("features/friend-group/screens/FriendGroupScreen.tsx")
+);
+const { CreateGroupScreen } = await import(
+  await sourceUrl("features/friend-group/screens/CreateGroupScreen.tsx")
 );
 
 modules["@/features/auth/stores/useSession"] = url(
@@ -202,7 +213,7 @@ async function search(t, adding, overrides = {}) {
     nodes(render()).find(
       (node) => node.type === type && (key == null || node.key === String(key))
     );
-  find("TextInput").props.onChangeText("test");
+  find(MemberSearch).props.onChangeText("test");
   render();
   t.mock.timers.tick(350);
   render();
@@ -227,6 +238,75 @@ async function search(t, adding, overrides = {}) {
   }
   return { action, card, data, posts, find, refresh, send, h };
 }
+
+test("member search clears the whole input and keeps focus, including whitespace", () => {
+  for (const keyword of ["가나다", "  "]) {
+    let focused = false;
+    const props = {
+      label: "그룹에 초대할 친구 검색",
+      value: keyword,
+      onChangeText: (next) => {
+        props.value = next;
+      },
+    };
+    const { render } = harness(MemberSearch, props);
+    const tree = nodes(render());
+    const input = tree.find((node) => node.type === "TextInput");
+    input.props.ref.current = {
+      focus: () => {
+        focused = true;
+      },
+    };
+    const clear = (items) =>
+      items.find((node) => node.props.accessibilityLabel === "검색어 지우기");
+    clear(tree).props.onPress();
+    assert.equal(focused, true);
+    assert.equal(props.value, "");
+    assert.equal(clear(nodes(render())), undefined);
+  }
+});
+
+test("clearing the group creation search restores other friends without losing pending invitations", async () => {
+  const { h, render } = harness(CreateGroupScreen);
+  h.request = async (path) => {
+    if (path === "/api/settings/friends-list")
+      return [
+        { id: 3, nickname: "가을" },
+        { id: 4, nickname: "겨울" },
+      ];
+    if (path.startsWith("/api/settings/search?"))
+      return { groups: [], members: [] };
+    throw new Error("unexpected request");
+  };
+  const find = (predicate) => nodes(render()).find(predicate)?.props;
+  const searchBox = () => find((node) => node.type === MemberSearch);
+  const inviteRows = () =>
+    nodes(render())
+      .filter((node) => node.type === "ListRow")
+      .map((node) => [node.props.name, node.props.children.props.label]);
+  find((node) => node.props.accessibilityLabel === "그룹 이름").onChangeText(
+    "계절"
+  );
+  find((node) => node.props.label === "다음으로").onPress();
+  await settle();
+  find((node) => node.props.label === "건너뛰기").onPress();
+  render();
+  await settle();
+  searchBox().onChangeText("가을");
+  assert.deepEqual(inviteRows(), [["가을", "초대"]]);
+  find((node) => node.props.label === "초대").onPress();
+  find((node) => node.props.confirmLabel === "초대하기").onConfirm();
+  assert.deepEqual(inviteRows(), [["가을", "취소"]]);
+  const input = harness(MemberSearch, searchBox()).render();
+  nodes(input)
+    .find((node) => node.props.accessibilityLabel === "검색어 지우기")
+    .props.onPress();
+  assert.equal(searchBox().value, "");
+  assert.deepEqual(inviteRows(), [
+    ["겨울", "초대"],
+    ["가을", "취소"],
+  ]);
+});
 
 for (const adding of [false, true]) {
   test(`search in ${adding ? "add" : "manage"} distinguishes request direction, membership and IDs`, async (t) => {

@@ -9,22 +9,6 @@ export const styles = StyleSheet.create({
     paddingBottom: 32,
     gap: 36,
   },
-  search: {
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors["grey-00"],
-    paddingHorizontal: 10,
-    gap: 8,
-  },
-  searchIcon: { width: 14, height: 14 },
-  searchInput: { fontFamily: fonts.body, color: colors["grey-950"], flex: 1 },
-  clear: {
-    minWidth: 32,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   title: {
     fontFamily: fonts.quoteBold,
     color: colors.black,

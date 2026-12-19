@@ -1,13 +1,12 @@
-import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { MemberSearch } from "../components/MemberSearch";
 import { AppText } from "@/components/AppText";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { ToastMessage } from "@/components/ToastMessage";
-import { colors } from "@/styles/theme";
 import { ListRow, RowAction } from "../components/FriendGroupRows";
 import { GroupRequestRow } from "../components/GroupRequestRow";
 import {
@@ -69,31 +68,11 @@ export function GroupInviteScreen({ id }: { id: number }) {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.search}>
-          <Image
-            source={require("@/assets/images/write/search.svg")}
-            style={styles.searchIcon}
-            accessible={false}
-          />
-          <TextInput
-            accessibilityLabel="그룹에 초대할 친구 검색"
-            placeholder="검색어를 입력해 주세요"
-            placeholderTextColor={colors["grey-400"]}
-            value={keyword}
-            onChangeText={setKeyword}
-            style={styles.searchInput}
-          />
-          {keyword !== "" && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="검색어 지우기"
-              onPress={() => setKeyword("")}
-              style={styles.clear}
-            >
-              <AppText>×</AppText>
-            </Pressable>
-          )}
-        </View>
+        <MemberSearch
+          label="그룹에 초대할 친구 검색"
+          value={keyword}
+          onChangeText={setKeyword}
+        />
         {available?.length === 0 && (
           <AppText style={styles.guide}>
             {filter
