@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import test from "node:test";
 import ts from "typescript";
 import { readSource } from "./helpers/readSource.mjs";
@@ -316,4 +317,30 @@ test("blocked list route is unavailable outside development", async () => {
   assert.equal(Route().props.href, "/");
   globalThis.__DEV__ = true;
   assert.equal(Route().type, "BlockedMembersScreen");
+});
+
+test("release feed opens More and explains unavailable actions before taking any input", async () => {
+  const { load, store } = await environment();
+  const { useFeedModeration } = (
+    await load("features/moderation/hooks/useFeedModeration.ts")
+  ).module;
+  globalThis.__DEV__ = false;
+  try {
+    for (const [action, label] of [
+      ["report", "신고"],
+      ["block", "차단"],
+    ]) {
+      const { render } = harness(useFeedModeration);
+      const target = { quoteId: 4, nickname: "작성자", content: "오늘" };
+      render().openMenu(target, { x: 1, y: 1, width: 24, height: 24 });
+      assert.equal(render().menu.target, target);
+      render().choose(action);
+      assert.equal(render().menu, null);
+      assert.equal(render().dialog, null);
+      assert.equal(render().toast, label + " 기능을 준비 중이에요.");
+      assert.deepEqual(store.getModerationSnapshot().blocked, []);
+    }
+  } finally {
+    globalThis.__DEV__ = true;
+  }
 });
