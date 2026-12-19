@@ -46,6 +46,16 @@ async function loaded(component = useNotificationSettings) {
   return { ...view, calls };
 }
 
+test("settings header returns to the previous screen and falls back to home without history", async () => {
+  const { h, render } = await loaded(NotificationSettingsScreen);
+  const header = nodes(render()).find((node) => node.type === "ScreenHeader");
+  header.props.onBack();
+  assert.deepEqual(h.routes, ["back"]);
+  h.canGoBack = false;
+  header.props.onBack();
+  assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
+});
+
 test("loads server values and master saves six categories while marketing stays independent", async () => {
   const { render, calls } = await loaded();
   const form = render();

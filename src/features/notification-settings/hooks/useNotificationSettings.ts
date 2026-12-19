@@ -191,6 +191,7 @@ export function useNotificationSettings() {
         setDraftTime(null);
     },
     closeToast: () => setToast(""),
-    goBack: () => router.replace("/home"),
+    goBack: () =>
+      router.canGoBack() ? router.back() : router.replace("/home"),
   };
 }

@@ -59,8 +59,8 @@ async function environment() {
   serial++;
   async function load(file, extra = {}) {
     let code = compile(await readSource(file)).replace(
-      /require\(['"][^'"]+['"]\)/g,
-      "1"
+      /require\((['"][^'"]+['"])\)/g,
+      "$1"
     );
     for (const [from, to] of Object.entries({ ...imports, ...extra }))
       code = code
@@ -211,6 +211,41 @@ test("unread taps are deduplicated and navigation waits for successful read", as
   h.canGoBack = false;
   render().close();
   assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
+});
+
+test("notification header opens settings and keeps the selected filter on return", async () => {
+  const { load } = await environment();
+  const {
+    module: { NotificationsScreen },
+  } = await load("features/notifications/screens/NotificationsScreen.tsx");
+  const { h, render } = harness(NotificationsScreen);
+  const friends = () =>
+    nodes(render()).find(
+      (node) => node.props.accessibilityRole === "tab" && text(node) === "친구"
+    );
+  friends().props.onPress();
+  const buttons = nodes(render()).filter(
+    (node) => node.props.accessibilityRole === "button"
+  );
+  assert.deepEqual(
+    buttons.map((button) => button.props.accessibilityLabel),
+    ["알림 닫기", "알림 설정"]
+  );
+  const [close, settings] = buttons;
+  const icon = settings.props.children;
+  const { colors } = await import(theme);
+  assert.equal(icon.props.source, "@/assets/images/home/settings.svg");
+  assert.equal(icon.props.tintColor, colors["grey-950"]);
+  assert.equal(icon.props.style.width, 24);
+  assert.equal(icon.props.style.height, 24);
+  settings.props.onPress();
+  assert.deepEqual(h.routes, [["push", "/notification-setting"]]);
+  h.focused = false;
+  render();
+  h.focused = true;
+  assert.equal(friends().props.accessibilityState.selected, true);
+  close.props.onPress();
+  assert.equal(h.routes.at(-1), "back");
 });
 
 test("notification lookup failure shows a toast and leaves pull-to-refresh available", async () => {

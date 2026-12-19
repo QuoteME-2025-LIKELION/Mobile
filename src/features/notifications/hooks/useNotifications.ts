@@ -130,6 +130,7 @@ export function useNotifications() {
       setAttempt((current) => current + 1);
     },
     openItem,
+    openSettings: () => router.push("/notification-setting"),
     closeToast: () => setToast(""),
     close: () => (router.canGoBack() ? router.back() : router.replace("/home")),
   };
