@@ -1,9 +1,11 @@
 import { ApiError, type RequestOptions } from "@/api/createApiClient";
+import type { SocialProvider } from "../constants/socialAuth";
 
 export type SessionMember = {
   id: number;
   nickname: string;
   profileCompleted: boolean;
+  signupProvider?: SocialProvider;
 };
 export type SessionSnapshot = {
   status: "loading" | "anonymous" | "authenticated" | "error";
@@ -13,7 +15,13 @@ export type SessionSnapshot = {
   accountDeleted?: boolean;
 };
 type AuthResponse = {
-  data?: { accessToken?: unknown; refreshToken?: unknown; item?: unknown };
+  data?: {
+    accessToken?: unknown;
+    refreshToken?: unknown;
+    isNewUser?: unknown;
+    profileCompleted?: unknown;
+    item?: unknown;
+  };
 };
 type Storage = {
   read: () => Promise<string | null>;
@@ -126,8 +134,11 @@ export function createSessionManager(
         const nextAccess = token(response.data?.accessToken);
         const nextMember = member(response.data?.item);
         // 로그인 중 첫 설정 분기는 사진 저장까지 끝낸 뒤 완료 처리에서 전환한다.
-        if (snapshot.member?.id === nextMember.id)
+        if (snapshot.member?.id === nextMember.id) {
           nextMember.profileCompleted = snapshot.member.profileCompleted;
+          if (snapshot.member.signupProvider)
+            nextMember.signupProvider = snapshot.member.signupProvider;
+        }
         if (snapshot.status !== "authenticated") resetSessionData();
         accessToken = nextAccess;
         emit({ status: "authenticated", member: nextMember, busy: false });
@@ -171,7 +182,12 @@ export function createSessionManager(
     });
     return initializeTask;
   }
-  async function login(credentials: { email: string; password: string }) {
+  async function login(
+    credentials:
+      | { email: string; password: string }
+      | { code: string; codeVerifier: string },
+    signupProvider?: SocialProvider
+  ) {
     if (loginTask) return loginTask;
     if (snapshot.status !== "anonymous")
       throw new Error("로그인 상태를 먼저 확인해 주세요.");
@@ -180,7 +196,9 @@ export function createSessionManager(
     let storageTouched = false;
     loginTask = (async () => {
       try {
-        const response = await transport<AuthResponse>("/api/auth/login", {
+        const path =
+          "code" in credentials ? "/api/auth/oauth2/token" : "/api/auth/login";
+        const response = await transport<AuthResponse>(path, {
           method: "POST",
           body: credentials,
         });
@@ -188,6 +206,19 @@ export function createSessionManager(
         const nextAccess = token(response.data?.accessToken);
         const nextRefresh = token(response.data?.refreshToken);
         const nextMember = member(response.data?.item);
+        if (
+          response.data?.profileCompleted !== undefined &&
+          response.data.profileCompleted !== nextMember.profileCompleted
+        )
+          throw new Error("Invalid profile status");
+        // 가입 버튼으로 기존 계정에 로그인할 수도 있어 이번에 생성된 회원만 구분한다.
+        if (
+          "code" in credentials &&
+          signupProvider &&
+          response.data?.isNewUser === true &&
+          !nextMember.profileCompleted
+        )
+          nextMember.signupProvider = signupProvider;
         storageTouched = true;
         await stored(async () => {
           check(version);
