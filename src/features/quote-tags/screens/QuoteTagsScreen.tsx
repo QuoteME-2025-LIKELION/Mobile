@@ -99,11 +99,13 @@ export function QuoteTagsScreen({
               status="success"
               disabled={form.saving}
             />
-            <WriteAction
-              title="수정하기"
-              onPress={form.submit}
-              disabled={form.saving}
-            />
+            <View style={styles.actions}>
+              <WriteAction
+                title="수정하기"
+                onPress={form.submit}
+                disabled={form.saving}
+              />
+            </View>
           </View>
         )}
       </ScrollView>

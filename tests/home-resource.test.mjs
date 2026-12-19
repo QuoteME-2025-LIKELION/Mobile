@@ -1,24 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
+import { readSource } from "./helpers/readSource.mjs";
 import ts from "typescript";
 const url = (code) =>
   `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
-const source = await readFile(
-  new URL(
-    "../src/features/home/services/createHomeResource.ts",
-    import.meta.url
-  ),
-  "utf8"
-);
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: {
-    module: ts.ModuleKind.ESNext,
-    target: ts.ScriptTarget.ES2022,
-  },
-});
+const compile = async (file) =>
+  ts.transpileModule(await readSource(file), {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+const api = await compile("features/notifications/services/notificationApi.ts");
+const source = await compile("features/home/services/createHomeResource.ts");
 const { createHomeResource, mapQuoteList, localDateKey } = await import(
-  url(outputText)
+  url(
+    source.replace(
+      "@/features/notifications/services/notificationApi",
+      url(api)
+    )
+  )
 );
 const profile = {
   id: 1,
@@ -38,7 +39,7 @@ function fixture(overrides = {}) {
       return overrides.archives ?? [];
     }
     if (path === "/api/groups/me") return [{ id: 7, name: "실제그룹" }];
-    if (path === "/api/notifications/unread-count") return { count: 2 };
+    if (path === "/api/notifications") return overrides.notifications ?? [];
     return typeof overrides.quotes === "function"
       ? overrides.quotes(path, options)
       : (overrides.quotes ?? quotes);
@@ -158,10 +159,22 @@ test("failed request or malformed data enters error; retry can recover without s
   assert.equal(resource.getSnapshot().status, "success");
   assert.throws(() => mapQuoteList({}, 1));
 });
-test("unread-count outage cannot turn a successful home response into a fake unread indicator", async () => {
+test("home badge counts only unread notifications visible in the list", async () => {
+  const notifications = [
+    { type: "LIKE", isRead: false },
+    { type: "FRIEND_REQUEST", isRead: true },
+  ];
+  const { resource } = fixture({ notifications });
+  await resource.load();
+  assert.equal(resource.getSnapshot().data.unreadCount, 0);
+  notifications.push({ type: "TAG_REQUEST", isRead: false });
+  await resource.load();
+  assert.equal(resource.getSnapshot().data.unreadCount, 1);
+});
+test("notification outage cannot turn a successful home response into a fake unread indicator", async () => {
   const { request } = fixture();
   const resource = createHomeResource((path, options) => {
-    if (path.includes("unread-count"))
+    if (path === "/api/notifications")
       return Promise.reject(new Error("offline"));
     return request(path, options);
   });

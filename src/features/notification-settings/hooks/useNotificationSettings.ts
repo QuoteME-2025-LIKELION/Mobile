@@ -8,10 +8,7 @@ import {
   type ReminderTime,
 } from "../constants/notificationOptions";
 
-type Settings = Record<
-  NotificationKey | "pokeEnabled" | "likeEnabled",
-  boolean
-> & {
+type Settings = Record<NotificationKey | "pokeEnabled", boolean> & {
   quoteReminderTime: string | null;
 };
 
@@ -22,7 +19,6 @@ const MASTER_SETTING_KEYS = [
   "friendEnabled",
   "tagEnabled",
   "pokeEnabled",
-  "likeEnabled",
   "quoteReminderEnabled",
 ] as const satisfies readonly (keyof Settings)[];
 
@@ -105,10 +101,12 @@ export function useNotificationSettings() {
       const saved = await session.request<Settings>(path, {
         method: "PUT",
         signal,
-        body:
-          next.quoteReminderTime === null
-            ? { ...next, quoteReminderTime: undefined }
-            : next,
+        body: {
+          ...next,
+          // 서버의 필수 항목이므로 전체 알림을 켜도 비활성 상태로 보낸다.
+          likeEnabled: false,
+          quoteReminderTime: next.quoteReminderTime ?? undefined,
+        },
       });
       if (signal.aborted) return false;
       setSettings(saved);

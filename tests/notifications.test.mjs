@@ -85,10 +85,10 @@ async function environment() {
   );
   const quoteTags = await load("features/quote-tags/services/quoteTagsApi.ts");
   imports["@/features/quote-tags/services/quoteTagsApi"] = url(quoteTags.code);
-  const home = await load("features/home/services/createHomeResource.ts");
-  imports["@/features/home/services/createHomeResource"] = url(home.code);
   const api = await load("features/notifications/services/notificationApi.ts");
   imports["@/features/notifications/services/notificationApi"] = url(api.code);
+  const home = await load("features/home/services/createHomeResource.ts");
+  imports["@/features/home/services/createHomeResource"] = url(home.code);
   imports["@/features/auth/services/session"] = url(
     "export const session={request:(path, options)=>globalThis.__notifications.request(path, options)};"
   );
@@ -142,6 +142,99 @@ const reminder = {
   isRead: false,
   createDate: "2026-11-30T09:00:00",
 };
+
+test("notification lists exclude hidden entries but preserve other types and ordering", async () => {
+  const { load } = await environment();
+  const {
+    module: { loadNotifications },
+  } = await load("features/notifications/services/notificationApi.ts");
+  const signal = new AbortController().signal;
+  const request = async () => [
+    reminder,
+    { ...reminder, id: 2, type: "LIKE" },
+    { ...reminder, id: 3, type: "TAG_REQUEST" },
+    { ...reminder, id: 4, type: "LIKE", isRead: true },
+    { ...reminder, id: 5, type: "FUTURE_EVENT" },
+  ];
+  const items = await loadNotifications(request, null, signal);
+  assert.deepEqual(
+    items.map(({ id }) => id),
+    [1, 3, 5]
+  );
+  const hiddenOnly = await loadNotifications(
+    async () => [{ ...reminder, type: "LIKE" }],
+    "TAG",
+    signal
+  );
+  assert.deepEqual(hiddenOnly, []);
+});
+
+test("Android ignores hidden pushes on launch and tap while tag requests open the editor", async () => {
+  const { load } = await environment();
+  const {
+    module: { listenForAndroidPushResponses },
+  } = await load("features/notifications/services/androidPushResponses.ts", {
+    "react-native": url("export const Platform={OS:'android'};"),
+    "expo-notifications": url(`
+      export const DEFAULT_ACTION_IDENTIFIER = "tap";
+      export function addNotificationResponseReceivedListener(listener) {
+        globalThis.__notifications.tap = listener;
+        return { remove() {} };
+      }
+      export const getLastNotificationResponse = () => globalThis.__notifications.last;
+      export function clearLastNotificationResponse() { globalThis.__notifications.last = null; }
+    `),
+  });
+  const response = (notificationId, type) => ({
+    actionIdentifier: "tap",
+    notification: {
+      request: {
+        identifier: notificationId,
+        content: { data: { notificationId, type } },
+      },
+    },
+  });
+  const calls = [];
+  const h = {
+    routes: [],
+    last: response("1", "LIKE"),
+    request: async (path, options) => {
+      calls.push([path, options.method ?? "GET"]);
+      return [
+        { ...reminder, type: "LIKE" },
+        {
+          ...reminder,
+          id: 2,
+          type: "TAG_REQUEST",
+          targetId: 21,
+          quoteDate: "2026-11-28",
+        },
+      ];
+    },
+  };
+  globalThis.__notifications = h;
+  const stop = listenForAndroidPushResponses();
+  assert.equal(h.last, null);
+  assert.deepEqual(calls, []);
+  await h.tap(response("1"));
+  assert.deepEqual(calls, [["/api/notifications", "GET"]]);
+  assert.deepEqual(h.routes, []);
+  await h.tap(response("2", "TAG_REQUEST"));
+  assert.deepEqual(calls.slice(1), [
+    ["/api/notifications", "GET"],
+    ["/api/notifications/2/read", "PATCH"],
+  ]);
+  assert.deepEqual(h.routes, [
+    [
+      "push",
+      {
+        pathname: "/quote-tags",
+        params: { date: "2026-11-28", quoteId: "21" },
+      },
+    ],
+  ]);
+  stop();
+});
 
 test("server filters and pull-to-refresh ignore superseded responses", async () => {
   const { load } = await environment();

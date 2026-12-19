@@ -33,4 +33,5 @@ export const styles = StyleSheet.create({
     paddingBottom: 40,
     gap: 20,
   },
+  actions: { flexDirection: "row" },
 });

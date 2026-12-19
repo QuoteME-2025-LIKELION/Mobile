@@ -56,7 +56,7 @@ test("settings header returns to the previous screen and falls back to home with
   assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
 });
 
-test("loads server values and master saves six categories while marketing stays independent", async () => {
+test("master toggles five categories while marketing stays independent", async () => {
   const { render, calls } = await loaded();
   const form = render();
   assert.equal(calls[0].path, "/api/notifications/settings");
@@ -76,6 +76,12 @@ test("loads server values and master saves six categories while marketing stays 
   await render().selectItem("marketingEnabled");
   assert.equal(calls[2].body.marketingEnabled, false);
   assert.equal(render().settings.groupEnabled, false);
+  await render().toggleAll();
+  assert.deepEqual(calls[3].body, {
+    ...serverSettings,
+    marketingEnabled: false,
+    likeEnabled: false,
+  });
 });
 
 test("reminder cancel preserves server time and Done saves midnight", async () => {
@@ -89,6 +95,7 @@ test("reminder cancel preserves server time and Done saves midnight", async () =
   render().updateTime({ meridiem: "오전", hour: 12, minute: 0 });
   await render().finishPicker();
   assert.equal(calls[1].body.quoteReminderTime, "00:00");
+  assert.equal(calls[1].body.likeEnabled, false);
   assert.equal(render().draftTime, null);
 });
 
@@ -220,7 +227,7 @@ test("notification settings route stays gated outside development", async () => 
   assert.equal(Route().type, "NotificationSettingsScreen");
 });
 
-test("the master reflects uniformly disabled server settings despite marketing being on", async () => {
+test("the master ignores legacy likes and marketing when all supported alerts are disabled", async () => {
   const { h, render } = harness(useNotificationSettings);
   h.request = async () => ({
     ...serverSettings,
@@ -228,7 +235,6 @@ test("the master reflects uniformly disabled server settings despite marketing b
     friendEnabled: false,
     tagEnabled: false,
     pokeEnabled: false,
-    likeEnabled: false,
     quoteReminderEnabled: false,
   });
   render();

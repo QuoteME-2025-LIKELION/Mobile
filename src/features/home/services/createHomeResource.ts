@@ -6,6 +6,7 @@ import type {
   FeedItem,
 } from "../types/homeTypes";
 import type { RequestOptions } from "@/api/createApiClient";
+import { loadUnreadNotificationCount } from "@/features/notifications/services/notificationApi";
 type Request = <T>(
   path: string,
   options?: Omit<RequestOptions, "token">
@@ -190,13 +191,11 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     });
     const query = `?date=${date}${groupId === null ? "" : `&groupId=${groupId}`}`;
     try {
-      const [profile, groups, quotes, unread] = await Promise.all([
+      const [profile, groups, quotes, unreadCount] = await Promise.all([
         request<MyProfile>("/api/profile", { signal: active.signal }),
         request<FeedGroup[]>("/api/groups/me", { signal: active.signal }),
         request<QuoteList>(`/api/quotes${query}`, { signal: active.signal }),
-        request<{ count: number }>("/api/notifications/unread-count", {
-          signal: active.signal,
-        }).catch(() => null),
+        loadUnreadNotificationCount(request, active.signal).catch(() => null),
       ]);
       if (version !== sequence) return;
       const currentProfile = parseProfile(profile);
@@ -249,8 +248,7 @@ export function createHomeResource(request: Request, fixedDate?: string) {
         groups,
         items: feed.items,
         myQuote,
-        unreadCount:
-          unread && Number.isFinite(unread.count) ? unread.count : null,
+        unreadCount,
       };
       emit({
         status: "success",
