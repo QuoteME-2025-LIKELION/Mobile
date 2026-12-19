@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { getApiBaseUrl } from "@/api/apiConfig";
 import type { RequestOptions } from "@/api/createApiClient";
+import appConfig from "../../../../app.json";
 
 type SendTokenRequest = (
   path: string,
@@ -86,7 +87,7 @@ export function startAndroidPushRegistration(request: SendTokenRequest) {
 
   void (async () => {
     await Notifications.setNotificationChannelAsync("default", {
-      name: "QuoteME",
+      name: appConfig.expo.name,
       importance: AndroidImportance.DEFAULT,
     });
     if (!active) return;

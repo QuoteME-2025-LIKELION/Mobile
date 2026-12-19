@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
+import { ToastMessage } from "@/components/ToastMessage";
 import { TestLoginDialog } from "@/features/auth/components/TestLoginDialog";
 import { LoginSheet } from "@/features/auth/components/LoginSheet";
 import { SocialButtons } from "@/features/auth/components/SocialButtons";
@@ -9,6 +10,8 @@ import { useStart } from "../hooks/useStart";
 
 export function StartScreen() {
   const {
+    busy,
+    social,
     loginOpen,
     openLogin,
     closeLogin,
@@ -23,7 +26,7 @@ export function StartScreen() {
           <AppText
             accessibilityRole="header"
             style={styles.logo}
-            onLongPress={__DEV__ ? openTestLogin : undefined}
+            onLongPress={__DEV__ && !busy ? openTestLogin : undefined}
           >
             QuoteMe
           </AppText>
@@ -32,12 +35,17 @@ export function StartScreen() {
           </AppText>
         </View>
         <View style={styles.actions}>
-          <SocialButtons mode="signup" />
+          <SocialButtons
+            mode="signup"
+            pending={loginOpen ? null : social.pending}
+            onSelect={busy ? undefined : social.start}
+          />
           <View style={styles.loginRow}>
             <AppText style={styles.tagline}>기존 회원이신가요?</AppText>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ expanded: loginOpen }}
+              accessibilityState={{ expanded: loginOpen, disabled: busy }}
+              disabled={busy}
               onPress={openLogin}
               style={styles.textButton}
             >
@@ -49,7 +57,13 @@ export function StartScreen() {
       {__DEV__ && testLoginOpen ? (
         <TestLoginDialog onClose={closeTestLogin} />
       ) : null}
-      <LoginSheet visible={loginOpen} onClose={closeLogin} />
+      <LoginSheet
+        visible={loginOpen}
+        onClose={closeLogin}
+        pending={social.pending}
+        onSelect={busy ? undefined : social.start}
+      />
+      <ToastMessage message={social.message} onClose={social.clearMessage} />
     </SafeAreaView>
   );
 }

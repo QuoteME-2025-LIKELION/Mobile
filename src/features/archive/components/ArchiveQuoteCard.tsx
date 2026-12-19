@@ -49,12 +49,12 @@ export function ArchiveQuoteCard({
             accessible={false}
           />
           <View style={styles.names}>
-            {quote.tags.map((name) => (
-              <AppText key={name} style={styles.tag}>
+            {quote.tags.map((name, index) => (
+              <AppText key={`${name}-${index}`} style={styles.tag}>
                 {name}
+                {index === quote.tags.length - 1 ? "\u00a0+" : ""}
               </AppText>
             ))}
-            {quote.tags.length > 0 && <AppText style={styles.tag}>+</AppText>}
           </View>
         </View>
         <View style={styles.buttons}>

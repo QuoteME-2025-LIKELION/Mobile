@@ -1,4 +1,6 @@
 import { useModerationState } from "@/features/moderation/stores/moderationStore";
+import type { SocialProvider } from "@/features/auth/constants/socialAuth";
+import { useSocialAuth } from "@/features/auth/hooks/useSocialAuth";
 import { session } from "@/features/auth/services/session";
 import { useSession } from "@/features/auth/stores/useSession";
 import { useEffect, useRef, useState } from "react";
@@ -34,8 +36,28 @@ export function useAccountSettings() {
   useEffect(() => {
     load();
   }, []);
+  const social = useSocialAuth();
+  const linkedProviders = account
+    ? [
+        account.provider,
+        ...account.linkedAccounts.map(({ provider }) => provider),
+      ]
+    : null;
+  const canLink =
+    !!account &&
+    auth.status === "authenticated" &&
+    !auth.busy &&
+    !saving &&
+    !logoutPending &&
+    !social.pending;
+  const linkAccount = async (provider: SocialProvider) => {
+    if (!canLink || linkedProviders?.includes(provider.toUpperCase())) return;
+    const linkedAccounts = await social.start(provider, "link");
+    if (linkedAccounts)
+      setAccount((previous) => previous && { ...previous, linkedAccounts });
+  };
   const openSheet = (next: Exclude<Sheet, null>) => {
-    if (!account || savingRef.current) return;
+    if (!account || savingRef.current || social.pending) return;
     if (sheet === null) {
       setDraftGender(gender);
       setDraftBirthYear(birthYear);
@@ -75,7 +97,8 @@ export function useAccountSettings() {
     }
   };
   const confirmLogout = async () => {
-    if (logoutRef.current || auth.status !== "authenticated") return;
+    if (logoutRef.current || social.pending || auth.status !== "authenticated")
+      return;
     logoutRef.current = true;
     setLogoutPending(true);
     setLogoutOpen(false);
@@ -94,15 +117,19 @@ export function useAccountSettings() {
     loadError,
     saving,
     saveError,
-    linkedProviders: account
-      ? [
-          account.provider,
-          ...account.linkedAccounts.map(({ provider }) => provider),
-        ]
-      : null,
+    linkedProviders,
+    canLink,
+    linkAccount,
+    linking: social.pending,
+    linkMessage: social.message,
+    clearLinkMessage: social.clearMessage,
     logoutError,
     logoutPending,
-    canLogout: auth.status === "authenticated" && !auth.busy && !logoutPending,
+    canLogout:
+      auth.status === "authenticated" &&
+      !auth.busy &&
+      !logoutPending &&
+      !social.pending,
     confirmLogout,
     blockedCount: blocked.length,
     openBlocked: () => router.push("/blocked-members"),

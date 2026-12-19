@@ -107,17 +107,17 @@ export async function readSource(relativeFile, { external = [] } = {}) {
   await visit(path.resolve(srcRoot, relativeFile));
   const header = [...imports]
     .map(([specifier, entry]) => {
-      const bindings = [
-        entry.default,
-        entry.namespace
-          ? `* as ${entry.namespace}`
-          : entry.named.size
-            ? `{ ${[...entry.named.values()].map((item) => (item.typeOnly && !entry.typeOnly ? "type " : "") + item.text).join(", ")} }`
-            : null,
-      ]
+      const named = entry.named.size
+        ? `{ ${[...entry.named.values()].map((item) => (item.typeOnly && !entry.typeOnly ? "type " : "") + item.text).join(", ")} }`
+        : null;
+      const bindings = [entry.default, named].filter(Boolean).join(", ");
+      return [bindings, entry.namespace && `* as ${entry.namespace}`]
         .filter(Boolean)
-        .join(", ");
-      return `import ${entry.typeOnly ? "type " : ""}${bindings} from '${specifier}';`;
+        .map(
+          (binding) =>
+            `import ${entry.typeOnly ? "type " : ""}${binding} from '${specifier}';`
+        )
+        .join("\n");
     })
     .join("\n");
   return header + "\n" + body.join("\n");

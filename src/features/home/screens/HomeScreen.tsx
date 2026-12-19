@@ -1,6 +1,8 @@
 import { Image, type ImageSource } from "expo-image";
+import { useRef, type ComponentRef } from "react";
 import {
   ActivityIndicator,
+  type LayoutChangeEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -25,14 +27,19 @@ import { useHomeFeed } from "../hooks/useHomeFeed";
 // 표시 데이터는 현재 로그인 세션의 서버 응답만 사용한다.
 export function HomeScreen({
   feedDate,
+  initialQuoteId,
   onClose,
-}: { feedDate?: string; onClose?: () => void } = {}) {
+}: { feedDate?: string; initialQuoteId?: number; onClose?: () => void } = {}) {
   const share = useQuoteImageShare();
   const moderation = useFeedModeration();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const pendingScroll = useRef(initialQuoteId !== undefined);
   const {
     hasUnreadNotifications,
     openNotifications,
     ownQuoteError,
+    pokeError,
     refresh,
     refreshing,
     refreshError,
@@ -61,12 +68,29 @@ export function HomeScreen({
     clearActionToast,
     bookmarkPendingIds,
     toggleBookmark,
+    getPokeAction,
+    showTagInfo,
     tagTarget,
     tagPending,
     requestTag,
     openTagRequest,
     closeTagRequest,
   } = useHomeFeed(feedDate);
+  function revealQuote({ currentTarget }: LayoutChangeEvent) {
+    if (
+      !pendingScroll.current ||
+      !content.current ||
+      typeof currentTarget === "number"
+    )
+      return;
+    // 카드의 위치는 내 명언과 그룹 필터 높이를 포함한 전체 피드 기준으로 잰다.
+    currentTarget.measureLayout(content.current, (_, y) => {
+      if (!pendingScroll.current) return;
+      pendingScroll.current = false;
+      scroll.current?.scrollTo({ y, animated: false });
+    });
+  }
+
   function shareQuote(quote: {
     content: string | null;
     nickname: string;
@@ -126,7 +150,12 @@ export function HomeScreen({
         </View>
       )}
       <ScrollView
-        onScrollBeginDrag={closeMenus}
+        ref={scroll}
+        innerViewRef={content}
+        onScrollBeginDrag={() => {
+          pendingScroll.current = false;
+          closeMenus();
+        }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} />
         }
@@ -197,6 +226,11 @@ export function HomeScreen({
               <FeedCard
                 key={`${item.content === null ? "member" : "quote"}-${item.id}`}
                 item={item}
+                onLayout={
+                  item.content !== null && item.id === initialQuoteId
+                    ? revealQuote
+                    : undefined
+                }
                 onShare={
                   !share.available || item.content === null
                     ? undefined
@@ -206,8 +240,10 @@ export function HomeScreen({
                   item.content === null ? undefined : () => toggleBookmark(item)
                 }
                 bookmarkPending={bookmarkPendingIds.includes(item.id)}
+                poke={getPokeAction(item)}
+                onTagInfo={showTagInfo}
                 onRequestTag={
-                  item.content !== null && item.myTagStatus === "NONE"
+                  item.tagStatus === "NONE" || item.tagStatus === "REJECTED"
                     ? () => openTagRequest(item)
                     : undefined
                 }
@@ -285,7 +321,9 @@ export function HomeScreen({
             ? "홈을 불러오지 못했어요."
             : ownQuoteError
               ? "내 명언을 불러오지 못했어요."
-              : ""
+              : pokeError
+                ? "친구 목록을 불러오지 못했어요."
+                : ""
         }
         onClose={
           share.toast

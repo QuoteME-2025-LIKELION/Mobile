@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import test from "node:test";
 import ts from "typescript";
 import { readSource } from "./helpers/readSource.mjs";
@@ -19,6 +20,9 @@ const theme = url(
   )
 );
 const imports = {
+  "@/features/auth/services/socialAuth": url(
+    "export const authenticateSocial=(...args)=>globalThis.__account.link(...args),socialAuthMessage=()=>'계정을 연동하지 못했어요.';"
+  ),
   "@/features/auth/services/session": url(
     "export const session={deleteAccount:async()=>{globalThis.__account.deleteCalls=(globalThis.__account.deleteCalls??0)+1;},logout:async()=>{globalThis.__account.logoutCalls=(globalThis.__account.logoutCalls??0)+1;}};"
   ),
@@ -171,7 +175,7 @@ test("account navigation returns safely and logout dialog does not claim a sessi
   assert.equal(h.logoutOpen, false);
   assert.equal(state.routes.length, 3);
 });
-test("account screen shows fetched settings and leaves social linking disabled", async () => {
+test("account screen shows fetched settings and requires authentication for linking", async () => {
   const { render } = harness(AccountSettingsScreen);
   render();
   await Promise.resolve();
@@ -183,7 +187,7 @@ test("account screen shows fetched settings and leaves social linking disabled",
   assert.equal(
     buttons.find((n) => n.props.accessibilityLabel === "차단 목록 0명").props
       .disabled,
-    undefined
+    false
   );
   assert.equal(
     buttons.find((n) => n.props.accessibilityLabel === "카카오 계정 연동하기")
@@ -197,6 +201,61 @@ test("account screen shows fetched settings and leaves social linking disabled",
   assert.equal(dialog.props.title, "로그아웃할까요?");
   assert.equal(dialog.props.confirmDisabled, true);
 });
+test("only the available provider can link, and confirmation refreshes the account row", async () => {
+  const { render, state } = harness(AccountSettingsScreen);
+  state.authenticated = true;
+  const task = Promise.withResolvers();
+  const calls = [];
+  state.link = (provider, mode) => {
+    calls.push([provider, mode]);
+    return task.promise;
+  };
+  const findButton = () =>
+    nodes(render()).find(
+      (n) => n.props.accessibilityLabel === "카카오 계정 연동하기"
+    );
+  render();
+  await Promise.resolve();
+  const button = findButton();
+  assert.equal(button.props.disabled, false);
+  button.props.onPress();
+  button.props.onPress();
+  assert.equal(findButton().props.disabled, true);
+  assert.equal(findButton().props.accessibilityState.busy, true);
+  assert.deepEqual(calls, [["kakao", "link"]]);
+  assert.equal(
+    nodes(render()).find((n) => n.props.accessibilityLabel === "로그아웃").props
+      .disabled,
+    true
+  );
+  task.resolve([{ provider: "KAKAO" }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(findButton(), undefined);
+  const tree = render();
+  assert.equal(text(tree).match(/연동됨/g)?.length, 2);
+  assert.equal(
+    nodes(tree).find((n) => n.type === "ToastMessage").props.message,
+    "계정이 연동되었습니다."
+  );
+});
+
+test("link failure and cancellation keep the original account and release the lock", async () => {
+  const { render, state } = harness(useAccountSettings);
+  state.authenticated = true;
+  state.link = async () => undefined;
+  render();
+  await Promise.resolve();
+  await render().linkAccount("kakao");
+  assert.equal(render().linkMessage, "");
+  state.link = async () => {
+    throw new Error();
+  };
+  await render().linkAccount("kakao");
+  assert.equal(render().linkMessage, "계정을 연동하지 못했어요.");
+  assert.deepEqual(render().linkedProviders, ["GOOGLE"]);
+  assert.equal(render().canLink, true);
+});
+
 test("deletion reason validation handles multiple selection and blank other reason", () => {
   const { render } = harness(useAccountDelete);
   let h = render();
@@ -297,7 +356,7 @@ test("completion closes through the supplied action", () => {
   assert.equal(done, 1);
 });
 
-test("all account routes redirect outside development builds", async () => {
+test("account routes are available to signed-in users in both builds", async () => {
   for (const [route, screen] of [
     ["account-setting", "AccountSettingsScreen"],
     ["account-delete", "AccountDeleteScreen"],
@@ -306,8 +365,7 @@ test("all account routes redirect outside development builds", async () => {
     imports[specifier] = url(`export const ${screen}='${screen}';`);
     const { default: Route } = await load(`app/${route}.tsx`);
     globalThis.__DEV__ = false;
-    assert.equal(Route().type, "Redirect");
-    assert.equal(Route().props.href, "/");
+    assert.equal(Route().type, screen);
     globalThis.__DEV__ = true;
     assert.equal(Route().type, screen);
   }

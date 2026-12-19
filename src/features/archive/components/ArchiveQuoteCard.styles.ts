@@ -42,8 +42,15 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  names: { flexShrink: 1, flexDirection: "row", flexWrap: "wrap", gap: 4 },
+  names: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 4,
+  },
   tag: {
+    maxWidth: "100%",
     color: colors.white,
     fontSize: 12,
     lineHeight: 18,

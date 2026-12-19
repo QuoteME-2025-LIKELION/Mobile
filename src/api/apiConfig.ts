@@ -12,7 +12,7 @@ export function getApiBaseUrl() {
   ) {
     throw new Error("API 서버 주소 형식을 확인해 주세요.");
   }
-  if (url.protocol !== "https:" && !(__DEV__ && url.protocol === "http:")) {
+  if (url.protocol !== "https:") {
     throw new Error("API 서버는 HTTPS 주소가 필요해요.");
   }
   return url.origin;

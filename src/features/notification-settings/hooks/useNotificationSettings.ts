@@ -8,10 +8,7 @@ import {
   type ReminderTime,
 } from "../constants/notificationOptions";
 
-type Settings = Record<
-  NotificationKey | "pokeEnabled" | "likeEnabled",
-  boolean
-> & {
+type Settings = Record<NotificationKey | "pokeEnabled", boolean> & {
   quoteReminderTime: string | null;
 };
 
@@ -22,23 +19,18 @@ const MASTER_SETTING_KEYS = [
   "friendEnabled",
   "tagEnabled",
   "pokeEnabled",
-  "likeEnabled",
   "quoteReminderEnabled",
 ] as const satisfies readonly (keyof Settings)[];
-
-// 일부 항목만 켜진 상태에서는 사용자가 마지막에 정한 전체 설정을 유지한다.
-function getMasterState(settings: Settings, previous: boolean) {
-  if (MASTER_SETTING_KEYS.every((key) => settings[key] === true)) return true;
-  if (MASTER_SETTING_KEYS.every((key) => settings[key] === false)) return false;
-  return previous;
-}
 
 // 알림 설정을 읽고 저장 결과가 확인될 때까지 편집 상태를 관리한다.
 export function useNotificationSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [allEnabled, setAllEnabled] = useState(true);
+  // 전체 설정은 별도로 저장되지 않아 대상 알림이 하나라도 켜져 있으면 편집할 수 있다.
+  const allEnabled = MASTER_SETTING_KEYS.some(
+    (key) => settings?.[key] === true
+  );
   const [draftTime, setDraftTime] = useState<ReminderTime | null>(null);
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState(false);
@@ -62,7 +54,6 @@ export function useNotificationSettings() {
         });
         if (controller.signal.aborted) return;
         setSettings(data);
-        setAllEnabled((previous) => getMasterState(data, previous));
         setError(false);
         needsSync.current = false;
         setUncertain(false);
@@ -90,35 +81,30 @@ export function useNotificationSettings() {
     };
   }, [attempt]);
 
-  async function save(
-    next: Settings,
-    message = "알림 설정이 저장되었습니다.",
-    master = allEnabled
-  ) {
+  async function save(next: Settings, message = "알림 설정이 저장되었습니다.") {
     const signal = request.current?.signal;
     if (!settings || isLocked() || !signal || signal.aborted) return false;
     pending.current = true;
     setSaving(true);
     setSettings(next);
-    setAllEnabled(master);
     try {
       const saved = await session.request<Settings>(path, {
         method: "PUT",
         signal,
-        body:
-          next.quoteReminderTime === null
-            ? { ...next, quoteReminderTime: undefined }
-            : next,
+        body: {
+          ...next,
+          // 서버의 필수 항목이므로 전체 알림을 켜도 비활성 상태로 보낸다.
+          likeEnabled: false,
+          quoteReminderTime: next.quoteReminderTime ?? undefined,
+        },
       });
       if (signal.aborted) return false;
       setSettings(saved);
-      setAllEnabled((previous) => getMasterState(saved, previous));
       setToast(message);
       return true;
     } catch {
       if (!signal.aborted) {
         setSettings(settings);
-        setAllEnabled(allEnabled);
         needsSync.current = true;
         setUncertain(true);
         setToast("알림 설정을 저장하지 못했어요.");
@@ -155,8 +141,7 @@ export function useNotificationSettings() {
       for (const key of MASTER_SETTING_KEYS) next[key] = enabled;
       return save(
         next,
-        enabled ? "전체 알림이 켜졌습니다." : "전체 알림이 꺼졌어요.",
-        enabled
+        enabled ? "전체 알림이 켜졌습니다." : "전체 알림이 꺼졌어요."
       );
     },
     selectItem: (key: NotificationKey) => {
@@ -191,6 +176,7 @@ export function useNotificationSettings() {
         setDraftTime(null);
     },
     closeToast: () => setToast(""),
-    goBack: () => router.replace("/home"),
+    goBack: () =>
+      router.canGoBack() ? router.back() : router.replace("/home"),
   };
 }

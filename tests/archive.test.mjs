@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { readSource } from "./helpers/readSource.mjs";
 import test from "node:test";
 import ts from "typescript";
@@ -420,6 +421,29 @@ test("archive cards display author and tags and wire the bookmark action", () =>
   );
 });
 
+test("archive tags use the available width and the plus wraps with the final name", () => {
+  for (const tags of [[], ["ab"], ["봄", "여름", "가을", "겨울"]]) {
+    const card = ArchiveQuoteCard({ quote: { ...sample, tags } });
+    const names = nodes(card).find(
+      (node) => node.props.style?.flexWrap === "wrap"
+    );
+    assert.equal(names.props.style.flex, 1);
+    assert.equal(names.props.style.minWidth, 0);
+    const labels = nodes(names).filter((node) => node.type === "AppText");
+    assert.equal(labels.length, tags.length);
+    assert.deepEqual(
+      labels.map(text),
+      tags.map((tag, i) => (i === tags.length - 1 ? tag + "\u00a0+" : tag))
+    );
+    for (const label of labels)
+      assert.equal(label.props.style.maxWidth, "100%");
+    assert.equal(
+      nodes(names).some((node) => node.type === "Pressable"),
+      false
+    );
+  }
+});
+
 const { QuoteText } = await import(await moduleUrl("components/QuoteText.tsx"));
 test("short text moves decoration without shrinking the body allocation or changing vertical positioning", () => {
   for (const variant of ["archive", "feed"]) {
@@ -571,7 +595,7 @@ test("archive refresh retains rows, ignores stale responses and removes a delete
     createDate: sample.createdAt,
     isBookmarked: true,
   };
-  const render = (tab, month = 10) => {
+  const render = function ArchiveQuotesHarness(tab, month = 10) {
     h.next = 0;
     return useArchiveQuotes(tab, {
       date: new Date(2026, month, 11),

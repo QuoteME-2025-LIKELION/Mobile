@@ -12,11 +12,13 @@ export const isValidBirthYear = (
 
 export type ProfileImage = {
   uri: string;
-  file?: File;
+  file?: Blob;
   fileName?: string | null;
   mimeType?: string | null;
   fileSize?: number;
 };
+
+export const MAX_PROFILE_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // 크기를 확인할 수 없는 이미지는 허용하지 않는다.
 export function validateProfileImage(image: ProfileImage): string | null {
@@ -38,7 +40,7 @@ export function validateProfileImage(image: ProfileImage): string | null {
   ) {
     return "이미지 크기를 확인하지 못했어요. 다른 이미지를 선택해 주세요.";
   }
-  if (image.fileSize > 5 * 1024 * 1024)
+  if (image.fileSize > MAX_PROFILE_IMAGE_BYTES)
     return "이미지는 5MB 이하로 선택해 주세요.";
   return null;
 }

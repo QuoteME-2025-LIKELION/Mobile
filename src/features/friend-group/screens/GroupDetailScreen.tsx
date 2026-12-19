@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/AppText";
@@ -62,11 +62,19 @@ function GroupSummary({ group }: { group: GroupDetail }) {
   );
 }
 
-export function GroupDetailScreen({ id }: { id: number }) {
+export function GroupDetailScreen({
+  id,
+  openJoinRequests = false,
+}: {
+  id: number;
+  openJoinRequests?: boolean;
+}) {
   const { group, valid, isMember, myId } = useGroupDetail(id);
   const { joinRequests, invitations, isLeader, isRegularMember, hasError } =
     useGroupRequests(id, Boolean(isMember));
   const focused = useGroupScreenFocus();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const pendingScroll = useRef(openJoinRequests);
   const [confirm, setConfirm] = useState<Confirmation>();
   const [notice, setNotice] = useState("");
   const { busy, toast, closeToast, run } = useFriendGroupActions(() => {
@@ -77,6 +85,8 @@ export function GroupDetailScreen({ id }: { id: number }) {
   });
   const data = group.data;
   const full = (data?.memberCount ?? 0) >= 5;
+  const showRequests =
+    isLeader && (!openJoinRequests || joinRequests.status !== "loading");
 
   const showGroupAction = () => {
     if (myId === undefined) return;
@@ -123,7 +133,11 @@ export function GroupDetailScreen({ id }: { id: number }) {
       <ScreenHeader title="" light onBack={closeGroupDetail} />
       {data && isMember && <GroupSummary group={data} />}
       <SafeAreaView edges={["bottom"]} style={styles.screen}>
-        <ScrollView style={styles.body} contentContainerStyle={styles.content}>
+        <ScrollView
+          ref={scroll}
+          style={styles.body}
+          contentContainerStyle={styles.content}
+        >
           {data && isMember && (
             <>
               <View style={styles.section}>
@@ -194,8 +208,19 @@ export function GroupDetailScreen({ id }: { id: number }) {
                   ))}
                 </View>
               </View>
-              {isLeader && (
+              {showRequests && (
                 <RequestTabs
+                  initialTabIndex={openJoinRequests ? 1 : 0}
+                  onLayout={({ nativeEvent }) => {
+                    if (!pendingScroll.current || !scroll.current) return;
+                    pendingScroll.current = false;
+                    if (joinRequests.data?.length) {
+                      scroll.current.scrollTo({
+                        y: nativeEvent.layout.y,
+                        animated: false,
+                      });
+                    }
+                  }}
                   receivedLabel="초대 대기"
                   sentLabel="가입 요청"
                   received={(invitations.data ?? []).map((request) => (

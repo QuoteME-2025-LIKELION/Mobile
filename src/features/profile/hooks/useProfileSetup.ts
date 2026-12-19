@@ -1,9 +1,6 @@
 import { session } from "@/features/auth/services/session";
-import {
-  setupProfile,
-  uploadProfileImage,
-  type Profile,
-} from "../services/profileApi";
+import { setupProfile } from "../services/profileApi";
+import { useSetupPhoto } from "./useSetupPhoto";
 import { profileSetupSteps } from "../constants/profileSetupSteps";
 import { usePreventRemove } from "expo-router";
 import {
@@ -43,7 +40,9 @@ export function useProfileSetup({
   const [exitError, setExitError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [savedProfile, setSavedProfile] = useState<Profile | null>(null);
+  const { kakaoUrl, preparing, prepareFailed, retryPrepare, savePhoto } =
+    useSetupPhoto();
+  const [kakaoOpen, setKakaoOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -127,6 +126,7 @@ export function useProfileSetup({
         setImageError(validationError);
         return;
       }
+      setSaveError("");
       setImage(selected);
     } catch (error) {
       if (mounted.current)
@@ -144,36 +144,37 @@ export function useProfileSetup({
   const clearImage = () => {
     setImage(null);
     setImageError("");
+    setSaveError("");
   };
   const submit = async () => {
-    if (step !== 3 || busy.current) return;
+    if (step !== 3 || busy.current || preparing || kakaoOpen) return;
     busy.current = true;
     setSaving(true);
     setSaveError("");
     try {
-      const profile =
-        savedProfile ??
-        (await setupProfile({
-          nickname: values[0].trim(),
-          introduction: values[1].trim(),
-          birthYear: values[2],
-        }));
-      setSavedProfile(profile);
-      if (image) {
-        try {
-          await uploadProfileImage(image);
-        } catch {
-          if (mounted.current) {
+      // 사진 선택을 반영하기 전에 설정이 완료되면 앱 재시작 시 그대로 홈으로 이동한다.
+      try {
+        await savePhoto(image);
+      } catch {
+        if (mounted.current) {
+          if (image) {
             clearImage();
             setUploadToast("이미지 업로드에 실패했어요.");
-          }
-          return;
+          } else setSaveError("프로필 사진을 지우지 못했어요.");
         }
+        return;
       }
+      if (!mounted.current) return;
+      const profile = await setupProfile({
+        nickname: values[0].trim(),
+        introduction: values[1].trim(),
+        birthYear: values[2],
+      });
+      if (!mounted.current) return;
       allowExit();
       session.completeProfile(profile);
     } catch {
-      setSaveError("프로필을 저장하지 못했어요.");
+      if (mounted.current) setSaveError("프로필을 저장하지 못했어요.");
     } finally {
       busy.current = false;
       if (mounted.current) setSaving(false);
@@ -185,7 +186,6 @@ export function useProfileSetup({
         ? sanitizeBirthYear(text)
         : limitProfileText(text, field.limit);
     if (nextValue === value) return;
-    setSavedProfile(null);
     setSaveError("");
     setValues((current) =>
       current.map((previous, index) => (index === step ? nextValue : previous))
@@ -206,6 +206,19 @@ export function useProfileSetup({
     closeExit: () => setExitOpen(false),
     confirmExit,
     image,
+    kakaoUrl,
+    kakaoOpen,
+    openKakao: () => setKakaoOpen(true),
+    closeKakao: () => setKakaoOpen(false),
+    selectKakao: (photo: ProfileImage) => {
+      setKakaoOpen(false);
+      setImageError("");
+      setSaveError("");
+      setImage(photo);
+    },
+    preparing,
+    prepareFailed,
+    retryPrepare,
     setImage,
     imageError,
     setImageError,

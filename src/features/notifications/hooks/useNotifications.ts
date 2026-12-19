@@ -27,10 +27,11 @@ export function useNotifications() {
   const lifetime = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (!focused) return;
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
-  }, []);
+  }, [focused]);
 
   useEffect(() => {
     if (!focused) return;
@@ -99,9 +100,18 @@ export function useNotifications() {
         }
       }
       try {
-        await openNotificationDestination(item, signal);
+        const opened = await openNotificationDestination(item, signal);
+        if (!opened && !signal.aborted && item.category === "GROUP") {
+          setToast("그룹을 열 수 없어요.");
+        }
       } catch {
-        if (!signal.aborted) setToast("오늘의 명언을 확인하지 못했어요.");
+        if (!signal.aborted) {
+          setToast(
+            item.category === "GROUP"
+              ? "그룹을 불러오지 못했어요."
+              : "오늘의 명언을 확인하지 못했어요."
+          );
+        }
       }
     } finally {
       pendingItems.current.delete(item.id);
@@ -130,6 +140,7 @@ export function useNotifications() {
       setAttempt((current) => current + 1);
     },
     openItem,
+    openSettings: () => router.push("/notification-setting"),
     closeToast: () => setToast(""),
     close: () => (router.canGoBack() ? router.back() : router.replace("/home")),
   };

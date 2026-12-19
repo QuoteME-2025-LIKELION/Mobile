@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import ts from "typescript";
 import { readSource } from "./readSource.mjs";
 const url = (code) =>
@@ -18,7 +19,7 @@ const theme = url(
 );
 const imports = {
   react: url(
-    `export const useState=initial=>{const h=globalThis.__settings;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=(effect,deps)=>{const h=globalThis.__settings;const i=h.next++;const prev=h.effects[i];if(!prev||deps.some((d,j)=>d!==prev.deps[j])){prev?.cleanup();h.effects[i]={deps,cleanup:effect()};}};export const useRef=initial=>{const h=globalThis.__settings;const i=h.next++;return h.values[i]??={current:initial};};`
+    `export const useState=initial=>{const h=globalThis.__settings;const i=h.next++;if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial;return [h.values[i],v=>h.values[i]=typeof v==='function'?v(h.values[i]):v];};export const useEffect=(effect,deps)=>{const h=globalThis.__settings;const i=h.next++;const prev=h.effects[i];if(!prev||deps.some((d,j)=>d!==prev.deps[j])){prev?.cleanup?.();h.effects[i]={deps,cleanup:effect()};}};export const useRef=initial=>{const h=globalThis.__settings;const i=h.next++;return h.values[i]??={current:initial};};`
   ),
   "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
   "react-native": url(

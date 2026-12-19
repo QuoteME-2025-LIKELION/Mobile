@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import {
   ActivityIndicator,
@@ -10,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { MemberSearch } from "../components/MemberSearch";
 import { AppText } from "@/components/AppText";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -156,21 +156,13 @@ export function CreateGroupScreen() {
               <AppText style={styles.hint}>
                 그룹의 최대 정원은 5명이에요.
               </AppText>
-              <View style={styles.search}>
-                <Image
-                  source={require("@/assets/images/write/search.svg")}
-                  style={styles.searchIcon}
-                  accessible={false}
-                />
-                <TextInput
-                  accessibilityLabel="그룹에 초대할 친구 검색"
-                  value={keyword}
-                  onChangeText={setKeyword}
-                  placeholder="검색어를 입력해 주세요"
-                  placeholderTextColor={colors["grey-400"]}
-                  style={styles.searchInput}
-                />
-              </View>
+              <MemberSearch
+                label="그룹에 초대할 친구 검색"
+                value={keyword}
+                onChangeText={setKeyword}
+                style={styles.search}
+                disabled={busy}
+              />
               <View style={styles.members}>
                 {friends.data?.length === 0 && (
                   <AppText style={styles.emptyFriends}>

@@ -42,6 +42,7 @@ export function TodayQuote({
       }
     : undefined;
   const closeTags = () => onTagMenuChange(false);
+  const hasTagMenu = tags.length > 0 || !!editTags;
 
   return (
     <View style={styles.card}>
@@ -86,7 +87,11 @@ export function TodayQuote({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`태그된 친구 ${tags.length}명`}
-                accessibilityState={{ expanded: tagMenuOpen }}
+                disabled={!hasTagMenu}
+                accessibilityState={{
+                  expanded: tagMenuOpen,
+                  disabled: !hasTagMenu,
+                }}
                 onPress={() => onTagMenuChange(!tagMenuOpen)}
                 style={styles.tagButton}
                 hitSlop={8}
@@ -98,22 +103,24 @@ export function TodayQuote({
                 />
                 <AppText style={styles.tagCount}>{tags.length}</AppText>
               </Pressable>
-              {tagMenuOpen && (
+              {hasTagMenu && tagMenuOpen && (
                 <View style={styles.tagMenu}>
                   {tags.map((name, index) => (
                     <View key={`${name}-${index}`} style={styles.tagName}>
                       <AppText style={styles.tagNameText}>{name}</AppText>
                     </View>
                   ))}
-                  <Pressable
-                    disabled={!editTags}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: !editTags }}
-                    onPress={editTags}
-                    style={styles.editTag}
-                  >
-                    <AppText style={styles.editText}>수정하기</AppText>
-                  </Pressable>
+                  {editTags && (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={editTags}
+                      style={styles.editTag}
+                    >
+                      <AppText style={styles.editText}>
+                        {tags.length ? "수정하기" : "추가하기"}
+                      </AppText>
+                    </Pressable>
+                  )}
                 </View>
               )}
             </View>
@@ -148,7 +155,7 @@ export function TodayQuote({
           </>
         )}
       </View>
-      {posted && tagMenuOpen && (
+      {posted && hasTagMenu && tagMenuOpen && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="태그 목록 닫기"

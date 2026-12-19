@@ -27,19 +27,33 @@ export function NotificationsScreen() {
           accessibilityRole="button"
           accessibilityLabel="알림 닫기"
           onPress={state.close}
-          style={styles.close}
+          style={styles.headerButton}
           hitSlop={10}
         >
           <Image
             source={require("@/assets/images/notifications/close.svg")}
-            style={styles.closeIcon}
+            tintColor={colors["grey-950"]}
+            style={styles.headerIcon}
             accessible={false}
           />
         </Pressable>
         <AppText accessibilityRole="header" style={styles.title}>
           알림
         </AppText>
-        <View style={styles.spacer} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="알림 설정"
+          onPress={state.openSettings}
+          style={styles.headerButton}
+          hitSlop={10}
+        >
+          <Image
+            source={require("@/assets/images/home/settings.svg")}
+            tintColor={colors["grey-950"]}
+            style={styles.headerIcon}
+            accessible={false}
+          />
+        </Pressable>
       </View>
       <View accessibilityRole="tablist" style={styles.filters}>
         {NOTIFICATION_FILTERS.map((tab) => (

@@ -8,14 +8,13 @@ export const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  close: {
+  headerButton: {
     width: 24,
     height: 24,
     justifyContent: "center",
     alignItems: "center",
   },
-  closeIcon: { width: 24, height: 24 },
-  spacer: { width: 24 },
+  headerIcon: { width: 24, height: 24 },
   title: {
     flex: 1,
     paddingHorizontal: 4,

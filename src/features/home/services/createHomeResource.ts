@@ -6,6 +6,8 @@ import type {
   FeedItem,
 } from "../types/homeTypes";
 import type { RequestOptions } from "@/api/createApiClient";
+import { loadUnreadNotificationCount } from "@/features/notifications/services/notificationApi";
+import { loadGroupFriends, loadTagRequests } from "./feedActions";
 type Request = <T>(
   path: string,
   options?: Omit<RequestOptions, "token">
@@ -30,7 +32,8 @@ type QuoteList = {
     taggedNicknames?: string[] | null;
     isBookmarked?: boolean;
     isAiGenerated?: boolean;
-    myTagStatus?: FeedItem["myTagStatus"];
+    myTagStatus?: "TAGGED" | "REQUESTED" | "NONE";
+    tags?: { memberId: number; nickname?: string }[] | null;
   }[];
   unwrittenMembers: {
     memberId: number;
@@ -53,6 +56,7 @@ export type HomeSnapshot = {
   status: "idle" | "loading" | "success" | "error";
   data: HomeData | null;
   ownQuoteError?: boolean;
+  pokeError?: boolean;
   refreshing?: boolean;
   refreshError?: boolean;
   groupId: number | null;
@@ -104,7 +108,10 @@ export function mapQuoteList(
     throw new Error("Invalid own quote");
   if (
     value.unwrittenMembers.some(
-      (m) => !Number.isSafeInteger(m.memberId) || typeof m.nickname !== "string"
+      (m) =>
+        !Number.isSafeInteger(m.memberId) ||
+        m.memberId <= 0 ||
+        typeof m.nickname !== "string"
     )
   )
     throw new Error("Invalid unwritten member");
@@ -127,13 +134,21 @@ export function mapQuoteList(
     introduction: quote.authorIntroduction ?? undefined,
     profileImage: quote.authorProfileImage ?? undefined,
     content: quote.content,
-    tags: parseTags(quote.taggedNicknames),
+    tags: parseTags(
+      quote.tags?.every((tag) => typeof tag.nickname === "string")
+        ? quote.tags.map((tag) => tag.nickname)
+        : quote.taggedNicknames
+    ),
     timeAgo: quote.timeAgo,
     isAiGenerated: quote.isAiGenerated === true,
     ...(typeof quote.isBookmarked === "boolean" && {
       isBookmarked: quote.isBookmarked,
     }),
-    ...(quote.myTagStatus && { myTagStatus: quote.myTagStatus }),
+    tagStatus:
+      quote.myTagStatus === "TAGGED" ||
+      quote.tags?.some((tag) => tag.memberId === myId)
+        ? "TAGGED"
+        : "LOADING",
   }));
   for (const item of items)
     if (
@@ -171,6 +186,36 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     snapshot = next;
     listeners.forEach((fn) => fn());
   };
+  // 카드별 추가 조회가 느려도 먼저 받은 명언과 북마크는 바로 사용할 수 있다.
+  function loadCardActions(signal: AbortSignal) {
+    const { data, groupId, date } = snapshot;
+    if (!data || signal.aborted) return;
+    if (
+      groupId !== null &&
+      date === localDateKey() &&
+      data.items.some((item) => item.memberId && item.canPoke === undefined)
+    ) {
+      void loadGroupFriends(request, signal).then((friends) => {
+        if (signal.aborted || !snapshot.data) return;
+        if (!friends) {
+          emit({ ...snapshot, pokeError: true });
+          return;
+        }
+        const items = snapshot.data.items.map((item) =>
+          item.memberId
+            ? { ...item, canPoke: friends.has(item.memberId) }
+            : item
+        );
+        emit({ ...snapshot, data: { ...snapshot.data, items } });
+      });
+    }
+    void loadTagRequests(request, data.items, signal, (index, tagStatus) => {
+      if (signal.aborted || !snapshot.data) return;
+      const items = snapshot.data.items.slice();
+      items[index] = { ...items[index], tagStatus };
+      emit({ ...snapshot, data: { ...snapshot.data, items } });
+    });
+  }
   async function load(groupId = snapshot.groupId, refreshing = false) {
     const version = ++sequence;
     controller?.abort();
@@ -187,16 +232,15 @@ export function createHomeResource(request: Request, fixedDate?: string) {
       date,
       refreshing,
       refreshError: false,
+      pokeError: false,
     });
     const query = `?date=${date}${groupId === null ? "" : `&groupId=${groupId}`}`;
     try {
-      const [profile, groups, quotes, unread] = await Promise.all([
+      const [profile, groups, quotes, unreadCount] = await Promise.all([
         request<MyProfile>("/api/profile", { signal: active.signal }),
         request<FeedGroup[]>("/api/groups/me", { signal: active.signal }),
         request<QuoteList>(`/api/quotes${query}`, { signal: active.signal }),
-        request<{ count: number }>("/api/notifications/unread-count", {
-          signal: active.signal,
-        }).catch(() => null),
+        loadUnreadNotificationCount(request, active.signal).catch(() => null),
       ]);
       if (version !== sequence) return;
       const currentProfile = parseProfile(profile);
@@ -244,13 +288,16 @@ export function createHomeResource(request: Request, fixedDate?: string) {
                 [],
             }
           : feed.myQuote;
+      if (groupId === null && date === localDateKey()) {
+        for (const item of feed.items)
+          if (item.memberId !== undefined) item.canPoke = true;
+      }
       const data = {
         profile: currentProfile,
         groups,
         items: feed.items,
         myQuote,
-        unreadCount:
-          unread && Number.isFinite(unread.count) ? unread.count : null,
+        unreadCount,
       };
       emit({
         status: "success",
@@ -259,14 +306,18 @@ export function createHomeResource(request: Request, fixedDate?: string) {
         date,
         ...(!Array.isArray(archives) && { ownQuoteError: true }),
       });
+      loadCardActions(active.signal);
     } catch {
-      if (version === sequence && !active.signal.aborted)
+      if (version === sequence && !active.signal.aborted) {
         emit({
           ...snapshot,
           status: retainFeed ? "success" : "error",
           refreshing: false,
           refreshError: retainFeed,
         });
+        // 새로고침 때 취소했던 기존 카드의 미완료 조회만 이어간다.
+        if (retainFeed) loadCardActions(active.signal);
+      }
     }
   }
   function reset() {

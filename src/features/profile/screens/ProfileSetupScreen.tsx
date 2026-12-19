@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AppText } from "@/components/AppText";
 import { ToastMessage } from "@/components/ToastMessage";
 import { colors } from "@/styles/theme";
+import { KakaoPhotoDialog } from "../components/KakaoPhotoDialog";
 import { RemoveProfileImageButton } from "../components/RemoveProfileImageButton";
 import { styles } from "./ProfileSetupScreen.styles";
 import { useProfileSetup } from "../hooks/useProfileSetup";
@@ -30,6 +31,14 @@ export function ProfileSetupScreen(
     closeExit,
     confirmExit,
     image,
+    kakaoUrl,
+    kakaoOpen,
+    openKakao,
+    closeKakao,
+    selectKakao,
+    preparing,
+    prepareFailed,
+    retryPrepare,
     setImage,
     imageError,
     setImageError,
@@ -54,6 +63,7 @@ export function ProfileSetupScreen(
     handleBlur,
   } = useProfileSetup(options);
   const pending = picking || saving || exiting;
+  const actionDisabled = pending || (step === 3 ? preparing : !valid);
   const actionLabel =
     step === 3
       ? image
@@ -154,6 +164,7 @@ export function ProfileSetupScreen(
                       }
                       style={styles.avatarImage}
                       contentFit="cover"
+                      cachePolicy="none"
                       accessible={false}
                       onError={
                         image
@@ -174,18 +185,46 @@ export function ProfileSetupScreen(
                     />
                   ) : null}
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    disabled: pending,
-                    busy: picking,
-                  }}
-                  disabled={pending}
-                  onPress={chooseImage}
-                  style={styles.upload}
-                >
-                  <AppText style={styles.uploadText}>이미지 업로드하기</AppText>
-                </Pressable>
+                <View style={styles.imageActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: pending, busy: picking }}
+                    disabled={pending}
+                    onPress={chooseImage}
+                    style={styles.upload}
+                  >
+                    <AppText style={styles.uploadText}>
+                      이미지 업로드하기
+                    </AppText>
+                  </Pressable>
+                  {preparing ? (
+                    <ActivityIndicator
+                      accessibilityLabel="프로필 사진 확인 중"
+                      color={colors.primary}
+                    />
+                  ) : kakaoUrl && !image ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="카카오 프로필 사진 사용하기"
+                      accessibilityState={{ disabled: pending }}
+                      disabled={pending}
+                      onPress={openKakao}
+                      style={({ pressed }) => [
+                        styles.kakaoButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Image
+                        source={require("@/assets/images/auth/kakao.png")}
+                        style={styles.kakaoIcon}
+                        accessible={false}
+                      />
+                      <AppText style={styles.uploadText}>
+                        카카오 프로필 사진 사용하기
+                      </AppText>
+                    </Pressable>
+                  ) : null}
+                </View>
                 {imageError !== "" && (
                   <AppText
                     accessibilityLiveRegion="polite"
@@ -198,6 +237,21 @@ export function ProfileSetupScreen(
             )}
           </View>
           <View style={styles.footer}>
+            {prepareFailed && (
+              <View style={styles.imageActions}>
+                <AppText style={styles.error} accessibilityRole="alert">
+                  소셜 프로필 사진이 남아 있을 수 있어요.
+                </AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={retryPrepare}
+                  disabled={pending}
+                  style={styles.upload}
+                >
+                  <AppText style={styles.uploadText}>다시 확인하기</AppText>
+                </Pressable>
+              </View>
+            )}
             {exitError ? (
               <AppText style={styles.error} accessibilityRole="alert">
                 {exitError}
@@ -211,15 +265,15 @@ export function ProfileSetupScreen(
             <Pressable
               accessibilityRole="button"
               accessibilityState={{
-                disabled: pending || (step < 3 && !valid),
+                disabled: actionDisabled,
                 busy: saving,
               }}
               accessibilityLabel={actionLabel}
-              disabled={pending || (step < 3 && !valid)}
+              disabled={actionDisabled}
               onPress={step === 3 ? () => void submit() : next}
               style={({ pressed }) => [
                 styles.button,
-                (pending || (step < 3 && !valid)) && styles.disabledButton,
+                actionDisabled && styles.disabledButton,
                 pressed && styles.pressed,
               ]}
             >
@@ -229,7 +283,7 @@ export function ProfileSetupScreen(
                 <AppText
                   style={[
                     styles.buttonText,
-                    (pending || (step < 3 && !valid)) && styles.disabledText,
+                    actionDisabled && styles.disabledText,
                   ]}
                 >
                   {actionLabel}
@@ -250,6 +304,13 @@ export function ProfileSetupScreen(
         onClose={closeExit}
         onConfirm={() => void confirmExit()}
       />
+      {kakaoOpen && kakaoUrl && (
+        <KakaoPhotoDialog
+          url={kakaoUrl}
+          onClose={closeKakao}
+          onSelect={selectKakao}
+        />
+      )}
     </SafeAreaView>
   );
 }

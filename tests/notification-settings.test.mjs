@@ -46,7 +46,17 @@ async function loaded(component = useNotificationSettings) {
   return { ...view, calls };
 }
 
-test("loads server values and master saves six categories while marketing stays independent", async () => {
+test("settings header returns to the previous screen and falls back to home without history", async () => {
+  const { h, render } = await loaded(NotificationSettingsScreen);
+  const header = nodes(render()).find((node) => node.type === "ScreenHeader");
+  header.props.onBack();
+  assert.deepEqual(h.routes, ["back"]);
+  h.canGoBack = false;
+  header.props.onBack();
+  assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
+});
+
+test("master toggles five categories while marketing stays independent", async () => {
   const { render, calls } = await loaded();
   const form = render();
   assert.equal(calls[0].path, "/api/notifications/settings");
@@ -66,6 +76,12 @@ test("loads server values and master saves six categories while marketing stays 
   await render().selectItem("marketingEnabled");
   assert.equal(calls[2].body.marketingEnabled, false);
   assert.equal(render().settings.groupEnabled, false);
+  await render().toggleAll();
+  assert.deepEqual(calls[3].body, {
+    ...serverSettings,
+    marketingEnabled: false,
+    likeEnabled: false,
+  });
 });
 
 test("reminder cancel preserves server time and Done saves midnight", async () => {
@@ -79,6 +95,7 @@ test("reminder cancel preserves server time and Done saves midnight", async () =
   render().updateTime({ meridiem: "오전", hour: 12, minute: 0 });
   await render().finishPicker();
   assert.equal(calls[1].body.quoteReminderTime, "00:00");
+  assert.equal(calls[1].body.likeEnabled, false);
   assert.equal(render().draftTime, null);
 });
 
@@ -176,6 +193,42 @@ test("screen enables marketing when the other categories are off", async () => {
   assert.equal(find("오늘의 명언 남기기 알림").props.disabled, true);
 });
 
+test("refresh unlocks individual switches when another device enables one category", async () => {
+  const { h, render, calls } = await loaded(NotificationSettingsScreen);
+  const row = (label) =>
+    nodes(render()).find((node) => node.props.accessibilityLabel === label);
+  const master = () => row("전체 알림 허용").props.accessibilityState.checked;
+  const friend = () => row("친구 알림 받기").props;
+
+  await row("전체 알림 허용").props.onPress();
+  assert.equal(master(), false);
+  assert.equal(friend().disabled, true);
+
+  const off = calls[1].body;
+  const partial = { ...off, friendEnabled: true };
+  const writes = [];
+  h.request = async (_path, options) => {
+    if (options.method !== "PUT") return partial;
+    writes.push(options.body);
+    return options.body;
+  };
+  const scroll = nodes(render()).find((node) => node.type === "ScrollView");
+  scroll.props.refreshControl.props.onRefresh();
+  render();
+  await settle();
+  assert.equal(master(), true);
+  assert.equal(friend().accessibilityState.checked, true);
+  assert.equal(friend().disabled, false);
+  assert.equal(row("태그 알림 받기").props.disabled, false);
+  assert.deepEqual(writes, []);
+
+  await friend().onPress();
+  assert.deepEqual(writes, [off]);
+  assert.equal(master(), false);
+  assert.equal(friend().disabled, true);
+  assert.equal(row("마케팅 정보 수신").props.disabled, false);
+});
+
 test("time picker closes via Android back and outside, and Done is separate", () => {
   let cancelled = 0,
     done = 0;
@@ -196,7 +249,7 @@ test("time picker closes via Android back and outside, and Done is separate", ()
     .props.onPress();
   assert.equal(done, 1);
 });
-test("notification settings route stays gated outside development", async () => {
+test("signed-in notification settings are available in release builds", async () => {
   imports[
     "@/features/notification-settings/screens/NotificationSettingsScreen"
   ] = url(
@@ -204,13 +257,12 @@ test("notification settings route stays gated outside development", async () => 
   );
   const { default: Route } = await load("app/notification-setting.tsx");
   globalThis.__DEV__ = false;
-  assert.equal(Route().type, "Redirect");
-  assert.equal(Route().props.href, "/");
+  assert.equal(Route().type, "NotificationSettingsScreen");
   globalThis.__DEV__ = true;
   assert.equal(Route().type, "NotificationSettingsScreen");
 });
 
-test("the master reflects uniformly disabled server settings despite marketing being on", async () => {
+test("the master ignores legacy likes and marketing when all supported alerts are disabled", async () => {
   const { h, render } = harness(useNotificationSettings);
   h.request = async () => ({
     ...serverSettings,
@@ -218,7 +270,6 @@ test("the master reflects uniformly disabled server settings despite marketing b
     friendEnabled: false,
     tagEnabled: false,
     pokeEnabled: false,
-    likeEnabled: false,
     quoteReminderEnabled: false,
   });
   render();

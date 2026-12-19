@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { readSource } from "./helpers/readSource.mjs";
 import test from "node:test";
 import ts from "typescript";
@@ -69,23 +70,70 @@ test("image validation keeps web formats and 5MB boundary while rejecting unknow
 
 const reactUrl = url(`
 export const useCallback=fn=>fn;
-export const useEffect=fn=>fn();
+export const useEffect=(fn,deps)=>{
+ const h=globalThis.__profileHarness; const index=h.next++;
+ const prev=h.effects[index];
+ if (!prev || deps.some((val,i)=>!Object.is(val,prev.deps[i]))) {
+   prev?.cleanup?.();
+   h.effects[index]={deps,cleanup:fn()};
+ }
+};
 export const useState=initial=>{
  const state=globalThis.__profileHarness;const index=state.next++;
  if(!(index in state.values)) state.values[index]=initial;
  return [state.values[index],value=>{state.values[index]=typeof value==='function'?value(state.values[index]):value;}];
 };
 export const useRef=initial=>{const state=globalThis.__profileHarness;const index=state.next++;return state.values[index]??={current:initial};};`);
+const kakaoModule = url(
+  compile(await read("features/profile/services/kakaoProfileImage.ts")).replace(
+    "'@/features/profile/utils/profileInput'",
+    JSON.stringify(inputUrl)
+  )
+);
+const { kakaoPhotoUrl, loadKakaoPhoto } = await import(kakaoModule);
 let code = compile(
   await read("features/profile/screens/ProfileSetupScreen.tsx")
 );
-for (const [from, to] of Object.entries({
+const modules = {
+  "@/features/auth/stores/useSession": url(
+    "export const useSession=()=>({member:globalThis.__profileHarness.member});"
+  ),
+  "@/features/profile/services/kakaoProfileImage": kakaoModule,
+  "@/features/profile/components/KakaoPhotoDialog": url(
+    "export const KakaoPhotoDialog='KakaoPhotoDialog';"
+  ),
   "@/features/auth/services/session": url(
     "export const session={completeProfile: () => {globalThis.__profileHarness.completed=true;}, logout:async()=>{const h=globalThis.__profileHarness;h.logouts=(h.logouts??0)+1;if(h.failLogout)throw Error();}};"
   ),
-  "@/features/profile/services/profileApi": url(
-    "export const setupProfile=async()=>{const h=globalThis.__profileHarness;h.setups=(h.setups??0)+1;return {id:1,profileCompleted:true};},uploadProfileImage=async()=>{if(globalThis.__profileHarness.failUpload)throw Error();};"
-  ),
+  "@/features/profile/services/profileApi": url(`
+    export const getProfile=async()=>{
+      const h=globalThis.__profileHarness;
+      h.calls.push("get");
+      if(h.failGet)throw Error();
+      return h.profile;
+    };
+    export const updateProfile=async(body)=>{
+      const h=globalThis.__profileHarness;
+      h.calls.push(body);
+      if(!h.ignoreClear) h.profile={...h.profile,...body};
+      if (h.lostClearResponse) throw Error();
+      return h.profile;
+    };
+    export const setupProfile=async(body)=>{
+      const h=globalThis.__profileHarness;
+      h.calls.push("setup"); h.setups=(h.setups??0)+1;
+      if(h.failSetup)throw Error();
+      return {...h.profile,...body,profileCompleted:true};
+    };
+    export const uploadProfileImage=async(image)=>{
+      const h=globalThis.__profileHarness;
+      h.calls.push("upload"); h.uploaded=image;
+      if(h.failUpload)throw Error();
+      h.profile={...h.profile,profileImage:"stored"};
+      if(h.lostResponse)throw Error();
+      return h.profile;
+    };
+  `),
   "@/api/createApiClient": url("export class ApiError extends Error {}"),
   "@/components/ToastMessage": url("export const ToastMessage='ToastMessage';"),
   "@/features/profile/components/RemoveProfileImageButton": url(
@@ -113,7 +161,8 @@ for (const [from, to] of Object.entries({
   "@/features/profile/services/pickProfileImage": url(
     "export const pickProfileImage=async()=>null;"
   ),
-}))
+};
+for (const [from, to] of Object.entries(modules))
   code = code
     .replaceAll(JSON.stringify(from), JSON.stringify(to))
     .replaceAll(`'${from}'`, JSON.stringify(to));
@@ -122,6 +171,13 @@ code = code.replace(
   (_, _quote, path) => JSON.stringify(path)
 );
 const { ProfileSetupScreen } = await import(url(code));
+const dialogCode = compile(
+  await read("features/profile/components/KakaoPhotoDialog.tsx")
+).replace(/from (['"])([^'"]+)\1/g, (_, quote, name) => {
+  assert.ok(modules[name], name);
+  return `from "${modules[name]}"`;
+});
+const { KakaoPhotoDialog } = await import(url(dialogCode));
 const nodes = (tree) =>
   !tree || typeof tree !== "object"
     ? []
@@ -136,7 +192,14 @@ const button = (tree, title) =>
       nodes(node).some((child) => child.props?.children === title)
   );
 function harness(props = {}) {
-  const state = { next: 0, values: [] };
+  const state = {
+    next: 0,
+    values: [],
+    effects: [],
+    calls: [],
+    member: { id: 1, profileCompleted: false },
+    profile: { id: 1, profileCompleted: false, profileImage: null },
+  };
   const render = () => {
     state.next = 0;
     globalThis.__profileHarness = state;
@@ -153,8 +216,324 @@ function harness(props = {}) {
     button(tree, "다음으로").props.onPress();
     return render();
   };
-  return { state, render, fill, advance };
+  const unmount = () => state.effects.forEach((effect) => effect?.cleanup?.());
+  return { state, render, fill, advance, unmount };
 }
+const flush = () => new Promise((done) => setImmediate(done));
+const photoUrl = "https://k.kakaocdn.net/example/avatar.jpg";
+const kakaoLabel = "카카오 프로필 사진 사용하기";
+const avatarDialog = (tree) =>
+  find(tree, (node) => node.type === "KakaoPhotoDialog");
+const selectedPhoto = {
+  uri: "data:image/jpeg;base64,AA==",
+  fileName: "profile.jpeg",
+  file: new Blob(["photo"], { type: "image/jpeg" }),
+};
+
+test("photo candidates use HTTPS on Kakao hosts and an explicit empty private preview wins", () => {
+  assert.equal(
+    kakaoPhotoUrl({ profileImage: photoUrl.replace("https:", "http:") }),
+    photoUrl
+  );
+  assert.equal(
+    kakaoPhotoUrl({ profileImage: photoUrl, kakaoProfileImageUrl: null }),
+    null
+  );
+  for (const value of [
+    null,
+    "",
+    42,
+    "invalid",
+    "file:///image.jpg",
+    "https://k.kakaocdn.net.example.test/a",
+    "https://example.test@k.kakaocdn.net/a",
+    "https://k.kakaocdn.net:8080/a",
+    "https://t1.kakaocdn.net/account_images/default_profile.jpeg.twg.thumb.R640x640",
+    "https://img1.kakaocdn.net/thumb/?fname=https%3A%2F%2Ft1.kakaocdn.net%2Faccount_images%2Fdefault_profile.jpeg",
+  ])
+    assert.equal(kakaoPhotoUrl({ profileImage: value }), null);
+});
+
+test("Kakao dialog previews the exact upload, disables premature use and can retry a failed load", async (t) => {
+  const state = { next: 0, effects: [], values: [] };
+  let result;
+  const render = () => {
+    state.next = 0;
+    globalThis.__profileHarness = state;
+    return KakaoPhotoDialog({
+      url: photoUrl,
+      onSelect: (photo) => {
+        result = photo;
+      },
+      onClose: () => {},
+    });
+  };
+  const previous = globalThis.FileReader;
+  globalThis.FileReader = class {
+    async readAsDataURL(blob) {
+      this.result =
+        "data:" +
+        blob.type +
+        ";base64," +
+        Buffer.from(await blob.arrayBuffer()).toString("base64");
+      this.onload();
+    }
+  };
+  t.after(() => {
+    state.effects.forEach((e) => e?.cleanup?.());
+    if (previous) globalThis.FileReader = previous;
+    else delete globalThis.FileReader;
+  });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, photoUrl);
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.headers, undefined);
+    assert.equal(options.redirect, "error");
+    if (++calls === 1) return new Response(null, { status: 403 });
+    return new Response("photo", { headers: { "content-type": "image/jpeg" } });
+  });
+  let modal = render();
+  assert.equal(modal.props.confirmDisabled, true);
+  modal.props.onConfirm();
+  assert.equal(result, undefined);
+  await flush();
+  modal = render();
+  assert.equal(modal.props.confirmLabel, "다시 불러오기");
+  modal.props.onConfirm();
+  render();
+  await flush();
+  modal = render();
+  const image = find(modal, (n) => n.type === "Image");
+  assert.equal(image.props.source.uri, "data:image/jpeg;base64,cGhvdG8=");
+  assert.equal(image.props.cachePolicy, "none");
+  assert.equal(modal.props.confirmDisabled, true);
+  image.props.onDisplay();
+  modal = render();
+  assert.equal(modal.props.confirmDisabled, false);
+  assert.equal(modal.props.confirmLabel, "사용하기");
+  modal.props.onConfirm();
+  assert.equal(result.uri, image.props.source.uri);
+  assert.equal(await result.file.text(), "photo");
+  assert.equal(calls, 2);
+});
+
+test("unsupported, oversized and empty remote pictures never reach the preview", async (t) => {
+  for (const [mime, size, body] of [
+    ["image/svg+xml", 3, "abc"],
+    ["image/jpeg", input.MAX_PROFILE_IMAGE_BYTES + 1, "abc"],
+    ["image/jpeg", 0, ""],
+  ]) {
+    const mock = t.mock.method(
+      globalThis,
+      "fetch",
+      async () =>
+        new Response(body, {
+          headers: { "content-type": mime, "content-length": String(size) },
+        })
+    );
+    await assert.rejects(
+      loadKakaoPhoto(photoUrl, new AbortController().signal),
+      /사진|이미지/
+    );
+    mock.mock.restore();
+  }
+});
+
+async function photoStep(provider, data = {}, options = {}) {
+  const h = harness();
+  h.state.member.signupProvider = provider;
+  Object.assign(h.state.profile, data);
+  Object.assign(h.state, options);
+  h.advance("사용자");
+  h.advance("");
+  h.advance("2000");
+  await flush();
+  return h;
+}
+
+for (const [version, data, expected] of [
+  ["current", { profileImage: photoUrl }, ["get", { profileImage: "" }]],
+  ["private preview", { kakaoProfileImageUrl: photoUrl }, ["get"]],
+]) {
+  test(`${version}: only explicit Kakao confirmation selects the picture, then upload precedes completion`, async () => {
+    const h = await photoStep("kakao", data);
+    assert.deepEqual(h.state.calls, expected);
+    assert.ok(!h.state.profile.profileImage);
+    const open = () => {
+      button(h.render(), kakaoLabel).props.onPress();
+      return avatarDialog(h.render());
+    };
+    const modal = open();
+    assert.equal(modal.props.url, photoUrl);
+    modal.props.onClose();
+    assert.equal(avatarDialog(h.render()), undefined);
+    assert.ok(button(h.render(), "이미지 없이 시작하기"));
+    assert.deepEqual(h.state.calls, expected);
+    open().props.onSelect(selectedPhoto);
+    assert.equal(avatarDialog(h.render()), undefined);
+    assert.ok(button(h.render(), "쿼트미 시작하기"));
+    assert.deepEqual(h.state.calls, expected);
+    find(
+      h.render(),
+      (node) => node.type === "RemoveProfileImageButton"
+    ).props.onPress();
+    assert.ok(button(h.render(), "이미지 없이 시작하기"));
+    open().props.onSelect(selectedPhoto);
+    const start = button(h.render(), "쿼트미 시작하기");
+    start.props.onPress();
+    start.props.onPress();
+    await flush();
+    assert.deepEqual(h.state.calls, [...expected, "upload", "setup"]);
+    assert.equal(h.state.uploaded.file, selectedPhoto.file);
+    assert.equal(h.state.completed, true);
+  });
+
+  test(`${version}: choosing no photo leaves no social picture`, async () => {
+    const h = await photoStep("kakao", data);
+    button(h.render(), "이미지 없이 시작하기").props.onPress();
+    await flush();
+    assert.deepEqual(h.state.calls, [...expected, "setup"]);
+    assert.ok(!h.state.profile.profileImage);
+    assert.equal(h.state.completed, true);
+  });
+}
+
+test("no Kakao option on Google signup, existing session, absent consent or explicitly unavailable photo", async () => {
+  for (const [provider, data] of [
+    [
+      "google",
+      { profileImage: "https://lh3.googleusercontent.com/example.jpg" },
+    ],
+    [undefined, { profileImage: photoUrl }],
+    ["kakao", { profileImage: null }],
+    ["kakao", { profileImage: photoUrl, kakaoProfileImageUrl: null }],
+    ["kakao", { profileImage: photoUrl, kakaoProfileImageUrl: "" }],
+    ["kakao", { profileImage: photoUrl, profileCompleted: true }],
+    ["kakao", { id: 2, profileImage: photoUrl }],
+  ]) {
+    const h = await photoStep(provider, data);
+    assert.equal(button(h.render(), kakaoLabel), undefined);
+    if (!provider) assert.deepEqual(h.state.calls, []);
+    if (data.id || data.profileCompleted)
+      assert.deepEqual(h.state.calls, ["get"]);
+    if (provider === "google") assert.ok(!h.state.profile.profileImage);
+  }
+});
+
+test("a previously uploaded image is never auto-cleared and the no-image button still removes it", async () => {
+  const h = await photoStep("kakao", {
+    profileImage: "https://images.example.test/previous.jpg",
+  });
+  assert.deepEqual(h.state.calls, ["get"]);
+  assert.equal(button(h.render(), kakaoLabel), undefined);
+  button(h.render(), "이미지 없이 시작하기").props.onPress();
+  await flush();
+  assert.deepEqual(h.state.calls, ["get", { profileImage: "" }, "setup"]);
+});
+
+test("unavailable profile can be retried and failed removal cannot finish a no-image signup", async () => {
+  const h = await photoStep(
+    "kakao",
+    { profileImage: photoUrl },
+    { failGet: true }
+  );
+  assert.equal(button(h.render(), kakaoLabel), undefined);
+  h.state.failGet = false;
+  h.state.ignoreClear = true;
+  button(h.render(), "다시 확인하기").props.onPress();
+  h.render();
+  await flush();
+  assert.ok(button(h.render(), kakaoLabel));
+  button(h.render(), "이미지 없이 시작하기").props.onPress();
+  await flush();
+  assert.equal(h.state.completed, undefined);
+  assert.equal(h.state.setups, undefined);
+  h.state.ignoreClear = false;
+  button(h.render(), "이미지 없이 시작하기").props.onPress();
+  await flush();
+  assert.equal(h.state.completed, true);
+  assert.ok(!h.state.profile.profileImage);
+});
+
+test("a lost clear response warns on the first step and a retry preserves only the signup preview", async () => {
+  const h = harness();
+  h.state.member.signupProvider = "kakao";
+  h.state.profile.profileImage = photoUrl;
+  h.state.lostClearResponse = true;
+  h.render();
+  await flush();
+  assert.ok(button(h.render(), "다시 확인하기"));
+  assert.ok(!h.state.profile.profileImage);
+  h.state.lostClearResponse = false;
+  button(h.render(), "다시 확인하기").props.onPress();
+  h.render();
+  await flush();
+  h.advance("사용자");
+  h.advance("");
+  const tree = h.advance("2000");
+  assert.ok(button(tree, kakaoLabel));
+  assert.equal(button(tree, "다시 확인하기"), undefined);
+  assert.deepEqual(h.state.calls, ["get", { profileImage: "" }, "get"]);
+});
+
+test("setup failure reuses the confirmed upload and removing it clears the server before retry", async () => {
+  const h = await photoStep(
+    "kakao",
+    { kakaoProfileImageUrl: photoUrl },
+    { failSetup: true }
+  );
+  button(h.render(), kakaoLabel).props.onPress();
+  avatarDialog(h.render()).props.onSelect(selectedPhoto);
+  for (let i = 0; i < 2; i++) {
+    button(h.render(), "쿼트미 시작하기").props.onPress();
+    await flush();
+  }
+  assert.deepEqual(h.state.calls, ["get", "upload", "setup", "setup"]);
+  h.state.failSetup = false;
+  find(
+    h.render(),
+    (node) => node.type === "RemoveProfileImageButton"
+  ).props.onPress();
+  button(h.render(), "이미지 없이 시작하기").props.onPress();
+  await flush();
+  assert.deepEqual(h.state.calls.slice(-2), [{ profileImage: "" }, "setup"]);
+  assert.equal(h.state.completed, true);
+});
+
+test("leaving setup before a profile read finishes does not touch a different account", async () => {
+  const h = harness();
+  h.state.member.signupProvider = "kakao";
+  h.state.profile.profileImage = photoUrl;
+  h.render();
+  h.unmount();
+  await flush();
+  assert.deepEqual(h.state.calls, ["get"]);
+});
+
+test("an interrupted upload must be cleared even when the last confirmed profile was empty", async () => {
+  const h = await photoStep(
+    "kakao",
+    { kakaoProfileImageUrl: photoUrl },
+    { lostResponse: true }
+  );
+  button(h.render(), kakaoLabel).props.onPress();
+  avatarDialog(h.render()).props.onSelect(selectedPhoto);
+  button(h.render(), "쿼트미 시작하기").props.onPress();
+  await flush();
+  assert.equal(h.state.profile.profileImage, "stored");
+  assert.equal(h.state.completed, undefined);
+  button(h.render(), "이미지 없이 시작하기").props.onPress();
+  await flush();
+  assert.deepEqual(h.state.calls, [
+    "get",
+    "upload",
+    { profileImage: "" },
+    "setup",
+  ]);
+  assert.equal(h.state.profile.profileImage, "");
+  assert.equal(h.state.completed, true);
+});
 
 test("four-step profile accepts a blank introduction while preserving the required fields", () => {
   const h = harness();
@@ -322,8 +701,8 @@ test("removing or failing to upload a photo restores the default image and no-im
   h.state.failUpload = true;
   tree = await select();
   button(tree, "쿼트미 시작하기").props.onPress();
-  await Promise.resolve();
-  await Promise.resolve();
+  await flush();
+  assert.equal(h.state.setups, undefined);
   tree = h.render();
   assert.equal(remove(tree), undefined);
   assert.ok(
@@ -338,6 +717,8 @@ test("removing or failing to upload a photo restores the default image and no-im
   );
   assert.equal(h.state.completed, undefined);
   button(tree, "이미지 없이 시작하기").props.onPress();
+  await flush();
+  assert.deepEqual(h.state.calls, ["upload", { profileImage: "" }, "setup"]);
   assert.equal(h.state.setups, 1);
   assert.equal(h.state.completed, true);
 });
@@ -369,4 +750,12 @@ test("profile requests send image files and a typed JSON part", async () => {
   const data = update.multipart.get("data");
   assert.equal(data.type, "application/json");
   assert.deepEqual(JSON.parse(await data.text()), { nickname: "닉네임" });
+  const clear = await api.updateProfile({ profileImage: "" });
+  assert.deepEqual(JSON.parse(await clear.multipart.get("data").text()), {
+    profileImage: "",
+  });
+  assert.equal(clear.multipart.get("image"), null);
+  const selected = await api.uploadProfileImage(selectedPhoto);
+  assert.equal(selected.multipart.get("image").name, selectedPhoto.fileName);
+  assert.equal(await selected.multipart.get("image").text(), "photo");
 });

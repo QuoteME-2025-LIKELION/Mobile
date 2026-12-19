@@ -5,8 +5,9 @@ import ts from "typescript";
 import { readSource } from "./helpers/readSource.mjs";
 const url = (code) =>
   `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
-const compile = (source) =>
+const compile = (source, fileName = "source.tsx") =>
   ts.transpileModule(source, {
+    fileName,
     compilerOptions: {
       module: ts.ModuleKind.ESNext,
       jsx: ts.JsxEmit.ReactJSX,
@@ -58,9 +59,9 @@ async function environment() {
   };
   serial++;
   async function load(file, extra = {}) {
-    let code = compile(await readSource(file)).replace(
-      /require\(['"][^'"]+['"]\)/g,
-      "1"
+    let code = compile(await readSource(file), file).replace(
+      /require\((['"][^'"]+['"])\)/g,
+      "$1"
     );
     for (const [from, to] of Object.entries({ ...imports, ...extra }))
       code = code
@@ -85,13 +86,22 @@ async function environment() {
   );
   const quoteTags = await load("features/quote-tags/services/quoteTagsApi.ts");
   imports["@/features/quote-tags/services/quoteTagsApi"] = url(quoteTags.code);
-  const home = await load("features/home/services/createHomeResource.ts");
-  imports["@/features/home/services/createHomeResource"] = url(home.code);
   const api = await load("features/notifications/services/notificationApi.ts");
   imports["@/features/notifications/services/notificationApi"] = url(api.code);
+  const actions = await load("features/home/services/feedActions.ts");
+  imports["@/features/home/services/feedActions"] = url(actions.code);
+  const home = await load("features/home/services/createHomeResource.ts");
+  imports["@/features/home/services/createHomeResource"] = url(home.code);
   imports["@/features/auth/services/session"] = url(
     "export const session={request:(path, options)=>globalThis.__notifications.request(path, options)};"
   );
+  const groups = await load(
+    "features/friend-group/services/friendGroupApi.ts",
+    {
+      "@/api/createApiClient": url("export class ApiError extends Error {}"),
+    }
+  );
+  imports["@/features/friend-group/services/friendGroupApi"] = url(groups.code);
   imports["../utils/getNotificationFeedDate"] = url(date.code);
   const destination = await load(
     "features/notifications/services/openNotificationDestination.ts"
@@ -142,6 +152,150 @@ const reminder = {
   isRead: false,
   createDate: "2026-11-30T09:00:00",
 };
+
+test("notification lists exclude hidden entries but preserve other types and ordering", async () => {
+  const { load } = await environment();
+  const {
+    module: { loadNotifications },
+  } = await load("features/notifications/services/notificationApi.ts");
+  const signal = new AbortController().signal;
+  const request = async () => [
+    reminder,
+    { ...reminder, id: 2, type: "LIKE" },
+    { ...reminder, id: 3, type: "TAG_REQUEST" },
+    { ...reminder, id: 4, type: "LIKE", isRead: true },
+    { ...reminder, id: 5, type: "FUTURE_EVENT" },
+  ];
+  const items = await loadNotifications(request, null, signal);
+  assert.deepEqual(
+    items.map(({ id }) => id),
+    [1, 3, 5]
+  );
+  const hiddenOnly = await loadNotifications(
+    async () => [{ ...reminder, type: "LIKE" }],
+    "TAG",
+    signal
+  );
+  assert.deepEqual(hiddenOnly, []);
+});
+
+async function androidPushListener() {
+  const { load } = await environment();
+  const {
+    module: { listenForAndroidPushResponses },
+  } = await load("features/notifications/services/androidPushResponses.ts", {
+    "react-native": url("export const Platform={OS:'android'};"),
+    "expo-notifications": url(`
+      export const DEFAULT_ACTION_IDENTIFIER = "tap";
+      export function addNotificationResponseReceivedListener(listener) {
+        globalThis.__notifications.tap = listener;
+        return { remove() {} };
+      }
+      export const getLastNotificationResponse = () => globalThis.__notifications.last;
+      export function clearLastNotificationResponse() { globalThis.__notifications.last = null; }
+    `),
+  });
+  const response = (notificationId, type) => ({
+    actionIdentifier: "tap",
+    notification: {
+      request: {
+        identifier: notificationId,
+        content: { data: { notificationId, type } },
+      },
+    },
+  });
+  return { listenForAndroidPushResponses, response };
+}
+
+test("Android ignores hidden pushes on launch and tap while tag requests open the editor", async () => {
+  const { listenForAndroidPushResponses, response } =
+    await androidPushListener();
+  const calls = [];
+  const h = {
+    routes: [],
+    last: response("1", "LIKE"),
+    request: async (path, options) => {
+      calls.push([path, options.method ?? "GET"]);
+      return [
+        { ...reminder, type: "LIKE" },
+        {
+          ...reminder,
+          id: 2,
+          type: "TAG_REQUEST",
+          targetId: 21,
+          quoteDate: "2026-11-28",
+        },
+      ];
+    },
+  };
+  globalThis.__notifications = h;
+  const stop = listenForAndroidPushResponses();
+  assert.equal(h.last, null);
+  assert.deepEqual(calls, []);
+  await h.tap(response("1"));
+  assert.deepEqual(calls, [["/api/notifications", "GET"]]);
+  assert.deepEqual(h.routes, []);
+  await h.tap(response("2", "TAG_REQUEST"));
+  assert.deepEqual(calls.slice(1), [
+    ["/api/notifications", "GET"],
+    ["/api/notifications/2/read", "PATCH"],
+  ]);
+  assert.deepEqual(h.routes, [
+    [
+      "push",
+      {
+        pathname: "/quote-tags",
+        params: { date: "2026-11-28", quoteId: "21" },
+      },
+    ],
+  ]);
+  stop();
+});
+
+test("Android uses the account's group and falls back to notifications after removal", async () => {
+  const { listenForAndroidPushResponses, response } =
+    await androidPushListener();
+  let groups = [{ id: 7 }];
+  const h = {
+    routes: [],
+    request: async (path) =>
+      path === "/api/groups/me"
+        ? groups
+        : [
+            {
+              ...reminder,
+              type: "GROUP_JOIN_REQUEST",
+              targetId: 7,
+              isRead: true,
+            },
+            {
+              ...reminder,
+              id: 2,
+              type: "GROUP_LEAVE",
+              targetId: 7,
+              isRead: true,
+            },
+          ],
+  };
+  globalThis.__notifications = h;
+  const stop = listenForAndroidPushResponses();
+  const push = response("1", "GROUP_JOIN_REQUEST");
+  push.notification.request.content.data.targetId = "89";
+  await h.tap(push);
+  groups = [];
+  await h.tap(response("2", "GROUP_LEAVE"));
+  assert.deepEqual(h.routes, [
+    [
+      "push",
+      {
+        pathname: "/friend-group/detail",
+        params: { id: "7", tab: "join-requests" },
+      },
+    ],
+    ["push", "/notification"],
+  ]);
+  stop();
+});
 
 test("server filters and pull-to-refresh ignore superseded responses", async () => {
   const { load } = await environment();
@@ -211,6 +365,41 @@ test("unread taps are deduplicated and navigation waits for successful read", as
   h.canGoBack = false;
   render().close();
   assert.deepEqual(h.routes.at(-1), ["replace", "/home"]);
+});
+
+test("notification header opens settings and keeps the selected filter on return", async () => {
+  const { load } = await environment();
+  const {
+    module: { NotificationsScreen },
+  } = await load("features/notifications/screens/NotificationsScreen.tsx");
+  const { h, render } = harness(NotificationsScreen);
+  const friends = () =>
+    nodes(render()).find(
+      (node) => node.props.accessibilityRole === "tab" && text(node) === "친구"
+    );
+  friends().props.onPress();
+  const buttons = nodes(render()).filter(
+    (node) => node.props.accessibilityRole === "button"
+  );
+  assert.deepEqual(
+    buttons.map((button) => button.props.accessibilityLabel),
+    ["알림 닫기", "알림 설정"]
+  );
+  const [close, settings] = buttons;
+  const icon = settings.props.children;
+  const { colors } = await import(theme);
+  assert.equal(icon.props.source, "@/assets/images/home/settings.svg");
+  assert.equal(icon.props.tintColor, colors["grey-950"]);
+  assert.equal(icon.props.style.width, 24);
+  assert.equal(icon.props.style.height, 24);
+  settings.props.onPress();
+  assert.deepEqual(h.routes, [["push", "/notification-setting"]]);
+  h.focused = false;
+  render();
+  h.focused = true;
+  assert.equal(friends().props.accessibilityState.selected, true);
+  close.props.onPress();
+  assert.equal(h.routes.at(-1), "back");
 });
 
 test("notification lookup failure shows a toast and leaves pull-to-refresh available", async () => {
@@ -304,7 +493,7 @@ test("relative timestamps cover boundaries, future timestamps and invalid values
   assert.equal(formatNotificationTime(NaN, now), "");
   assert.equal(formatNotificationTime(now - 360 * 86400000, now), "1년 전");
 });
-test("notification route stays development-only", async () => {
+test("signed-in notifications are available in release builds", async () => {
   const { load } = await environment();
   const {
     module: { default: Route },
@@ -316,11 +505,10 @@ test("notification route stays development-only", async () => {
   const { render } = harness(Route);
   assert.equal(render().type, "NotificationsScreen");
   globalThis.__DEV__ = false;
-  assert.equal(Route().type, "Redirect");
-  assert.equal(Route().props.href, "/");
+  assert.equal(Route().type, "NotificationsScreen");
 });
 
-test("tag notifications open the date feed without requiring the quote ID", async () => {
+test("tag notifications target a quote when available and keep date-only feeds working", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -334,22 +522,49 @@ test("tag notifications open the date feed without requiring the quote ID", asyn
       quoteDate: "2026-11-28",
     },
     { ...reminder, id: 2, type: "TAG", isRead: true, quoteDate: "2026-11-31" },
+    ...["TAG", "TAG_ACCEPTED"].map((type, index) => ({
+      ...reminder,
+      id: 3 + index,
+      type,
+      isRead: true,
+      targetId: 74,
+      quoteDate: "2026-11-28",
+    })),
   ];
   render();
   await settle();
   const state = render();
-  await state.openItem(state.notifications[0]);
-  await state.openItem(state.notifications[1]);
+  for (const item of state.notifications) await state.openItem(item);
+  const quoteFeed = {
+    pathname: "/notification-feed",
+    params: { date: "2026-11-28", quoteId: "74" },
+  };
   assert.deepEqual(h.routes, [
     [
       "push",
       { pathname: "/notification-feed", params: { date: "2026-11-28" } },
     ],
     ["push", "/home"],
+    ["push", quoteFeed],
+    ["push", quoteFeed],
   ]);
+  const {
+    module: { default: FeedRoute },
+  } = await load("app/notification-feed.tsx", {
+    "@/features/home/screens/HomeScreen": url(
+      "export const HomeScreen='HomeScreen';"
+    ),
+  });
+  h.params = quoteFeed.params;
+  assert.equal(FeedRoute().props.initialQuoteId, 74);
+  for (const quoteId of [undefined, "0", "-1", "74.2", "bad-id"]) {
+    h.params = { date: "2026-11-28", quoteId };
+    assert.equal(FeedRoute().props.initialQuoteId, undefined);
+    assert.equal(FeedRoute().props.feedDate, "2026-11-28");
+  }
 });
 
-test("tag requests and writing reminders open the editor for the matching own quote", async () => {
+test("tag requests open the editor but writing alerts open home once a quote exists", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -368,6 +583,7 @@ test("tag requests and writing reminders open the editor for the matching own qu
             quoteDate: "2026-11-28",
           },
           { ...reminder, isRead: true },
+          { ...reminder, id: 3, type: "POKE", isRead: true },
         ];
   render();
   await settle();
@@ -378,8 +594,136 @@ test("tag requests and writing reminders open the editor for the matching own qu
     { pathname: "/quote-tags", params: { date: "2026-11-28", quoteId: "21" } },
   ]);
   await state.openItem(state.notifications[1]);
-  assert.equal(h.routes[1][1].pathname, "/quote-tags");
-  assert.equal(h.routes[1][1].params.quoteId, "84");
+  await state.openItem(state.notifications[2]);
+  assert.deepEqual(h.routes.slice(1), [
+    ["push", "/home"],
+    ["push", "/home"],
+  ]);
+});
+
+test("friend acceptance opens the list while requests, invitations and rejections keep the add screen", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const types = [
+    "FRIEND_REQUEST",
+    "FRIEND_ACCEPTED",
+    "FRIEND_REJECTED",
+    "GROUP_INVITE",
+    "GROUP_REJECT",
+  ];
+  const calls = [];
+  h.request = async (path) => {
+    calls.push(path);
+    return types.map((type, i) => ({
+      ...reminder,
+      id: i + 1,
+      type,
+      isRead: true,
+      targetId: 7,
+    }));
+  };
+  render();
+  await settle();
+  const state = render();
+  for (const item of state.notifications) await state.openItem(item);
+  assert.deepEqual(h.routes, [
+    ["push", "/friend-group/add"],
+    ["push", "/friend-group"],
+    ["push", "/friend-group/add"],
+    ["push", "/friend-group/add"],
+    ["push", "/friend-group/add"],
+  ]);
+  assert.deepEqual(calls, ["/api/notifications"]);
+});
+
+test("group activity opens the correct group and only join requests select its request tab", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const types = [
+    "GROUP_JOIN_REQUEST",
+    "GROUP_ACCEPT",
+    "GROUP_MOTTO",
+    "GROUP_LEAVE",
+  ];
+  h.request = async (path) =>
+    path === "/api/groups/me"
+      ? [{ id: 8 }, { id: 7 }]
+      : types.map((type, i) => ({
+          ...reminder,
+          id: i + 1,
+          type,
+          isRead: true,
+          targetId: 7,
+        }));
+  render();
+  await settle();
+  const state = render();
+  for (const item of state.notifications) await state.openItem(item);
+  const pathname = "/friend-group/detail";
+  assert.deepEqual(h.routes, [
+    ["push", { pathname, params: { id: "7", tab: "join-requests" } }],
+    ["push", { pathname, params: { id: "7" } }],
+    ["push", { pathname, params: { id: "7" } }],
+    ["push", { pathname, params: { id: "7" } }],
+  ]);
+});
+
+test("removed memberships, missing groups and offline checks never open inaccessible details", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  let lookups = 0;
+  h.request = async (path) => {
+    if (path === "/api/groups/me") {
+      if (++lookups === 1) return [{ id: 99 }];
+      throw new Error("offline");
+    }
+    return [null, 0, 7, 8].map((targetId, i) => ({
+      ...reminder,
+      id: i + 1,
+      targetId,
+      type: "GROUP_LEAVE",
+      isRead: true,
+    }));
+  };
+  render();
+  await settle();
+  const state = render();
+  for (const item of state.notifications) await state.openItem(item);
+  assert.equal(lookups, 2);
+  assert.deepEqual(h.routes, []);
+  assert.equal(render().toast, "그룹을 불러오지 못했어요.");
+});
+
+test("leaving notifications during membership lookup prevents delayed navigation", async () => {
+  const { load } = await environment();
+  const {
+    module: { useNotifications },
+  } = await load("features/notifications/hooks/useNotifications.ts");
+  const { h, render } = harness(useNotifications);
+  const membership = Promise.withResolvers();
+  h.request = async (path) =>
+    path === "/api/groups/me"
+      ? membership.promise
+      : [{ ...reminder, type: "GROUP_ACCEPT", targetId: 7, isRead: true }];
+  render();
+  await settle();
+  const state = render();
+  const opening = state.openItem(state.notifications[0]);
+  h.focused = false;
+  render();
+  membership.resolve([{ id: 7 }]);
+  await opening;
+  assert.deepEqual(h.routes, []);
+  assert.equal(render().toast, "");
 });
 
 test("tag editor merges pending requests and existing tags, accepting selected requests before saving", async () => {
@@ -485,6 +829,7 @@ test("logout deletes persisted push tokens before any registration in this proce
   const {
     module: { unregisterAndroidPushTokens },
   } = await load("features/notifications/services/androidPushTokens.ts", {
+    "@app/config": url('export default {expo:{name:"Quote Me"}};'),
     "expo-notifications": url("export const AndroidImportance={DEFAULT:5};"),
     "expo-secure-store": url(
       "export const getItemAsync=async()=>globalThis.__pushStorage.value;export const setItemAsync=async(_,value)=>{globalThis.__pushStorage.value=value;};export const deleteItemAsync=async()=>{globalThis.__pushStorage.value=null;};"
@@ -503,4 +848,30 @@ test("logout deletes persisted push tokens before any registration in this proce
     ["/api/push/tokens", "DELETE", "push-token-b"],
   ]);
   assert.deepEqual(JSON.parse(storage.value), ["push-token-b"]);
+});
+
+test("Android keeps the existing notification channel ID and uses the app display name", async () => {
+  const { load } = await environment();
+  const channels = [];
+  globalThis.__testChannels = channels;
+  const {
+    module: { startAndroidPushRegistration },
+  } = await load("features/notifications/services/androidPushTokens.ts", {
+    "@app/config": url('export default {expo:{name:"Quote Me"}};'),
+    "expo-notifications": url(`export const AndroidImportance={DEFAULT:5};
+      export const setNotificationChannelAsync=async(...args)=>globalThis.__testChannels.push(args);
+      export const getPermissionsAsync=async()=>({granted:false,canAskAgain:false});`),
+    "expo-secure-store": url("export {};"),
+    "react-native": url("export const Platform={OS:'android'};"),
+    "@/api/apiConfig": url("export const getApiBaseUrl=()=>'';"),
+  });
+  const stop = startAndroidPushRegistration(async () =>
+    assert.fail("no request")
+  );
+  await settle();
+  assert.deepEqual(channels, [
+    ["default", { name: "Quote Me", importance: 5 }],
+  ]);
+  stop?.();
+  delete globalThis.__testChannels;
 });
