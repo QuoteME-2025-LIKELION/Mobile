@@ -7,6 +7,8 @@ export type Profile = {
   nickname: string;
   introduction: string | null;
   profileImage: string | null;
+  // 첫 설정용 비공개 사진을 분리한 응답에서만 내려온다.
+  kakaoProfileImageUrl?: string | null;
   profileCompleted: boolean;
 };
 
@@ -38,5 +40,7 @@ export function uploadProfileImage(image: ProfileImage) {
 }
 
 function appendImage(multipart: FormData, image: ProfileImage) {
-  multipart.append("image", image.file ?? new File(image.uri));
+  if (image.file && image.fileName)
+    multipart.append("image", image.file, image.fileName);
+  else multipart.append("image", image.file ?? new File(image.uri));
 }

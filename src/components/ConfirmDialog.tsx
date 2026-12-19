@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -17,6 +17,7 @@ type Props = {
   onClose: () => void;
   onConfirm: () => void;
   title?: string;
+  children?: ReactNode;
   description?: string;
   dismissLabel?: string;
   cancelLabel?: string;
@@ -33,6 +34,7 @@ export function ConfirmDialog({
   onClose,
   onConfirm,
   title = "저장하지 않고 나가시겠어요?",
+  children,
   description = "작성한 글은 저장되지 않습니다.",
   dismissLabel = "계속 작성하기",
   cancelLabel = "돌아가기",
@@ -127,6 +129,7 @@ export function ConfirmDialog({
             <AppText accessibilityRole="header" style={styles.title}>
               {title}
             </AppText>
+            {children}
             {description ? (
               <AppText style={styles.description}>{description}</AppText>
             ) : null}
