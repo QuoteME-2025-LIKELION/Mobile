@@ -193,6 +193,42 @@ test("screen enables marketing when the other categories are off", async () => {
   assert.equal(find("오늘의 명언 남기기 알림").props.disabled, true);
 });
 
+test("refresh unlocks individual switches when another device enables one category", async () => {
+  const { h, render, calls } = await loaded(NotificationSettingsScreen);
+  const row = (label) =>
+    nodes(render()).find((node) => node.props.accessibilityLabel === label);
+  const master = () => row("전체 알림 허용").props.accessibilityState.checked;
+  const friend = () => row("친구 알림 받기").props;
+
+  await row("전체 알림 허용").props.onPress();
+  assert.equal(master(), false);
+  assert.equal(friend().disabled, true);
+
+  const off = calls[1].body;
+  const partial = { ...off, friendEnabled: true };
+  const writes = [];
+  h.request = async (_path, options) => {
+    if (options.method !== "PUT") return partial;
+    writes.push(options.body);
+    return options.body;
+  };
+  const scroll = nodes(render()).find((node) => node.type === "ScrollView");
+  scroll.props.refreshControl.props.onRefresh();
+  render();
+  await settle();
+  assert.equal(master(), true);
+  assert.equal(friend().accessibilityState.checked, true);
+  assert.equal(friend().disabled, false);
+  assert.equal(row("태그 알림 받기").props.disabled, false);
+  assert.deepEqual(writes, []);
+
+  await friend().onPress();
+  assert.deepEqual(writes, [off]);
+  assert.equal(master(), false);
+  assert.equal(friend().disabled, true);
+  assert.equal(row("마케팅 정보 수신").props.disabled, false);
+});
+
 test("time picker closes via Android back and outside, and Done is separate", () => {
   let cancelled = 0,
     done = 0;
