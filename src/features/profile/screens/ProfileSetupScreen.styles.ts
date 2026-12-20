@@ -69,7 +69,7 @@ export const styles = StyleSheet.create({
   },
   avatarImage: { width: 80, height: 80 },
   imageActions: { alignItems: "center", maxWidth: "100%" },
-  kakaoButton: {
+  socialPhotoButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -79,7 +79,7 @@ export const styles = StyleSheet.create({
     borderRadius: 4,
     paddingHorizontal: 12,
   },
-  kakaoIcon: { width: 16, height: 16 },
+  socialPhotoIcon: { width: 16, height: 16 },
   upload: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
   uploadText: {
     fontSize: 14,

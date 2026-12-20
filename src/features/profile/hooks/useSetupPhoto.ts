@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState } from "react";
+import type { SocialProvider } from "@/features/auth/constants/socialAuth";
 import { useSession } from "@/features/auth/stores/useSession";
 import {
   getProfile,
   updateProfile,
   uploadProfileImage,
 } from "../services/profileApi";
-import { isSocialPhoto, kakaoPhotoUrl } from "../services/kakaoProfileImage";
+import { isSocialPhoto, socialPhotoUrl } from "../services/socialProfileImage";
 import type { ProfileImage } from "../utils/profileInput";
+
+type SignupPhoto = {
+  memberId: number;
+  provider: SocialProvider;
+  url: string;
+};
 
 export function useSetupPhoto() {
   const { member } = useSession();
   const memberId = member?.id;
   const provider = member?.signupProvider;
-  const [kakaoUrl, setKakaoUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<SignupPhoto | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     provider ? "loading" : "ready"
   );
@@ -28,12 +35,9 @@ export function useSetupPhoto() {
       if (!active) return;
       if (profile.id !== memberId || profile.profileCompleted !== false)
         throw new Error("첫 프로필을 확인하지 못했어요.");
-      // 삭제 성공 뒤 응답만 유실된 경우 앞서 확보한 미리보기를 유지한다.
-      if (
-        provider === "kakao" &&
-        (profile.profileImage || "kakaoProfileImageUrl" in profile)
-      )
-        setKakaoUrl(kakaoPhotoUrl(profile));
+      const url = socialPhotoUrl(profile, provider);
+      if (url !== undefined)
+        setPreview(url ? { memberId, provider, url } : null);
       // 기존 서버가 가입 직후 저장한 소셜 사진은 첫 설정을 시작할 때 바로 비운다.
       if (profile.profileImage) {
         if (!isSocialPhoto(profile.profileImage, provider)) return;
@@ -77,7 +81,10 @@ export function useSetupPhoto() {
   }
 
   return {
-    kakaoUrl: provider === "kakao" ? kakaoUrl : null,
+    socialPhoto:
+      preview && preview.memberId === memberId && preview.provider === provider
+        ? preview
+        : null,
     preparing: status === "loading",
     prepareFailed: status === "error",
     retryPrepare: () => {

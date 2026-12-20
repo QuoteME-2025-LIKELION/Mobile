@@ -9,6 +9,7 @@ export type Profile = {
   profileImage: string | null;
   // 첫 설정용 비공개 사진을 분리한 응답에서만 내려온다.
   kakaoProfileImageUrl?: string | null;
+  googleProfileImageUrl?: string | null;
   profileCompleted: boolean;
 };
 
