@@ -40,8 +40,14 @@ export function useProfileSetup({
   const [exitError, setExitError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const { socialPhoto, preparing, prepareFailed, retryPrepare, savePhoto } =
-    useSetupPhoto();
+  const {
+    socialPhoto,
+    preparing,
+    prepareFailed,
+    retryPrepare,
+    savePhoto,
+    discardPendingUpload,
+  } = useSetupPhoto();
   const [socialPhotoOpen, setSocialPhotoOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -89,6 +95,8 @@ export function useProfileSetup({
     setExitOpen(false);
     setExiting(true);
     try {
+      const cleanup = discardPendingUpload();
+      if (cleanup) await cleanup;
       await session.logout();
     } catch {
       if (mounted.current) setExitError("첫 화면으로 돌아가지 못했어요.");

@@ -591,6 +591,33 @@ test("a lost clear response warns on the first step and a retry preserves only t
   assert.deepEqual(h.state.calls, ["get", { profileImage: "" }, "get"]);
 });
 
+test("leaving failed setup clears its upload but preserves a completed or replaced photo", async () => {
+  for (const scenario of ["abandon", "completed", "replaced"]) {
+    const h = await photoStep(
+      "google",
+      { profileImage: googleUrl },
+      { failSetup: true }
+    );
+    button(h.render(), googleLabel).props.onPress();
+    avatarDialog(h.render()).props.onSelect(selectedPhoto);
+    button(h.render(), "쿼트미 시작하기").props.onPress();
+    await flush();
+    if (scenario === "completed") h.state.profile.profileCompleted = true;
+    if (scenario === "replaced") h.state.profile.profileImage = "other";
+    find(
+      h.render(),
+      (n) => n.props?.accessibilityLabel === "닫기"
+    ).props.onPress();
+    await find(h.render(), (n) => n.type === "ConfirmDialog").props.onConfirm();
+    await flush();
+    assert.equal(
+      h.state.profile.profileImage,
+      { abandon: "", completed: "stored", replaced: "other" }[scenario]
+    );
+    assert.equal(h.state.logouts, 1);
+  }
+});
+
 test("setup failure reuses the confirmed upload and removing it clears the server before retry", async () => {
   const h = await photoStep(
     "kakao",

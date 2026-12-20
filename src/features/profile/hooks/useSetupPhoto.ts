@@ -27,6 +27,8 @@ export function useSetupPhoto() {
   // undefined는 서버 상태 미확인, null은 사진이 없는 상태를 확인한 경우다.
   const saved = useRef<ProfileImage | null | undefined>(undefined);
 
+  const pendingUpload = useRef<string | null>(null);
+
   useEffect(() => {
     if (!provider || !memberId) return;
     let active = true;
@@ -76,11 +78,30 @@ export function useSetupPhoto() {
       Boolean(updated.profileImage) !== Boolean(image)
     )
       throw new Error("프로필 사진을 저장하지 못했어요.");
+    pendingUpload.current = image ? updated.profileImage : null;
     saved.current = image;
     setStatus("ready");
   }
 
+  async function discardUpload() {
+    const profile = await getProfile();
+    if (profile.id !== memberId) throw new Error("프로필을 확인하지 못했어요.");
+    // 완료 응답만 유실됐거나 다른 사진으로 변경된 경우에는 삭제하지 않는다.
+    if (
+      profile.profileCompleted === false &&
+      profile.profileImage === pendingUpload.current
+    ) {
+      const cleared = await updateProfile({ profileImage: "" });
+      if (cleared.id !== memberId || cleared.profileImage)
+        throw new Error("프로필 사진을 지우지 못했어요.");
+    }
+    pendingUpload.current = null;
+    saved.current = undefined;
+  }
+
   return {
+    discardPendingUpload: () =>
+      pendingUpload.current ? discardUpload() : undefined,
     socialPhoto:
       preview && preview.memberId === memberId && preview.provider === provider
         ? preview
