@@ -40,9 +40,15 @@ export function useProfileSetup({
   const [exitError, setExitError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const { kakaoUrl, preparing, prepareFailed, retryPrepare, savePhoto } =
-    useSetupPhoto();
-  const [kakaoOpen, setKakaoOpen] = useState(false);
+  const {
+    socialPhoto,
+    preparing,
+    prepareFailed,
+    retryPrepare,
+    savePhoto,
+    discardPendingUpload,
+  } = useSetupPhoto();
+  const [socialPhotoOpen, setSocialPhotoOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -89,6 +95,8 @@ export function useProfileSetup({
     setExitOpen(false);
     setExiting(true);
     try {
+      const cleanup = discardPendingUpload();
+      if (cleanup) await cleanup;
       await session.logout();
     } catch {
       if (mounted.current) setExitError("첫 화면으로 돌아가지 못했어요.");
@@ -147,7 +155,7 @@ export function useProfileSetup({
     setSaveError("");
   };
   const submit = async () => {
-    if (step !== 3 || busy.current || preparing || kakaoOpen) return;
+    if (step !== 3 || busy.current || preparing || socialPhotoOpen) return;
     busy.current = true;
     setSaving(true);
     setSaveError("");
@@ -206,12 +214,12 @@ export function useProfileSetup({
     closeExit: () => setExitOpen(false),
     confirmExit,
     image,
-    kakaoUrl,
-    kakaoOpen,
-    openKakao: () => setKakaoOpen(true),
-    closeKakao: () => setKakaoOpen(false),
-    selectKakao: (photo: ProfileImage) => {
-      setKakaoOpen(false);
+    socialPhoto,
+    socialPhotoOpen,
+    openSocialPhoto: () => setSocialPhotoOpen(true),
+    closeSocialPhoto: () => setSocialPhotoOpen(false),
+    selectSocialPhoto: (photo: ProfileImage) => {
+      setSocialPhotoOpen(false);
       setImageError("");
       setSaveError("");
       setImage(photo);

@@ -14,10 +14,15 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AppText } from "@/components/AppText";
 import { ToastMessage } from "@/components/ToastMessage";
 import { colors } from "@/styles/theme";
-import { KakaoPhotoDialog } from "../components/KakaoPhotoDialog";
+import { SocialPhotoDialog } from "../components/SocialPhotoDialog";
 import { RemoveProfileImageButton } from "../components/RemoveProfileImageButton";
 import { styles } from "./ProfileSetupScreen.styles";
 import { useProfileSetup } from "../hooks/useProfileSetup";
+
+const photoProviders = {
+  google: { name: "구글", icon: require("@/assets/images/auth/google.png") },
+  kakao: { name: "카카오", icon: require("@/assets/images/auth/kakao.png") },
+};
 
 export function ProfileSetupScreen(
   options: Parameters<typeof useProfileSetup>[0] = {}
@@ -31,11 +36,11 @@ export function ProfileSetupScreen(
     closeExit,
     confirmExit,
     image,
-    kakaoUrl,
-    kakaoOpen,
-    openKakao,
-    closeKakao,
-    selectKakao,
+    socialPhoto,
+    socialPhotoOpen,
+    openSocialPhoto,
+    closeSocialPhoto,
+    selectSocialPhoto,
     preparing,
     prepareFailed,
     retryPrepare,
@@ -62,6 +67,10 @@ export function ProfileSetupScreen(
     handleChangeText,
     handleBlur,
   } = useProfileSetup(options);
+  const provider = socialPhoto && photoProviders[socialPhoto.provider];
+  const photoLabel = provider
+    ? `${provider.name} 프로필 사진 사용하기`
+    : undefined;
   const pending = picking || saving || exiting;
   const actionDisabled = pending || (step === 3 ? preparing : !valid);
   const actionLabel =
@@ -202,26 +211,24 @@ export function ProfileSetupScreen(
                       accessibilityLabel="프로필 사진 확인 중"
                       color={colors.primary}
                     />
-                  ) : kakaoUrl && !image ? (
+                  ) : provider && !image ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="카카오 프로필 사진 사용하기"
+                      accessibilityLabel={photoLabel}
                       accessibilityState={{ disabled: pending }}
                       disabled={pending}
-                      onPress={openKakao}
+                      onPress={openSocialPhoto}
                       style={({ pressed }) => [
-                        styles.kakaoButton,
+                        styles.socialPhotoButton,
                         pressed && styles.pressed,
                       ]}
                     >
                       <Image
-                        source={require("@/assets/images/auth/kakao.png")}
-                        style={styles.kakaoIcon}
+                        source={provider.icon}
+                        style={styles.socialPhotoIcon}
                         accessible={false}
                       />
-                      <AppText style={styles.uploadText}>
-                        카카오 프로필 사진 사용하기
-                      </AppText>
+                      <AppText style={styles.uploadText}>{photoLabel}</AppText>
                     </Pressable>
                   ) : null}
                 </View>
@@ -304,11 +311,12 @@ export function ProfileSetupScreen(
         onClose={closeExit}
         onConfirm={() => void confirmExit()}
       />
-      {kakaoOpen && kakaoUrl && (
-        <KakaoPhotoDialog
-          url={kakaoUrl}
-          onClose={closeKakao}
-          onSelect={selectKakao}
+      {socialPhotoOpen && socialPhoto && provider && (
+        <SocialPhotoDialog
+          providerName={provider.name}
+          url={socialPhoto.url}
+          onClose={closeSocialPhoto}
+          onSelect={selectSocialPhoto}
         />
       )}
     </SafeAreaView>

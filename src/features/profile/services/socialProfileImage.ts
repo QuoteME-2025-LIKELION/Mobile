@@ -6,7 +6,15 @@ import {
   validateProfileImage,
 } from "../utils/profileInput";
 
-function providerUrl(value: string | null | undefined, host: RegExp) {
+const photoHosts = {
+  kakao: /\.(kakaocdn|daumcdn)\.net$/,
+  google: /\.(googleusercontent|ggpht)\.com$/,
+};
+
+function providerUrl(
+  value: string | null | undefined,
+  provider: SocialProvider
+) {
   if (typeof value !== "string" || !value) return null;
   try {
     const url = new URL(value);
@@ -15,7 +23,7 @@ function providerUrl(value: string | null | undefined, host: RegExp) {
       url.username ||
       url.password ||
       url.port ||
-      !host.test(url.hostname)
+      !photoHosts[provider].test(url.hostname)
     )
       return null;
     url.protocol = "https:";
@@ -25,30 +33,27 @@ function providerUrl(value: string | null | undefined, host: RegExp) {
   }
 }
 
-const kakaoHost = /\.(kakaocdn|daumcdn)\.net$/;
-
 export function isSocialPhoto(value: string, provider: SocialProvider) {
-  return Boolean(
-    providerUrl(
-      value,
-      provider === "kakao" ? kakaoHost : /\.(googleusercontent|ggpht)\.com$/
-    )
-  );
+  return Boolean(providerUrl(value, provider));
 }
 
-export function kakaoPhotoUrl(profile: Profile): string | null {
-  // 새 응답의 null은 사진을 제공하지 않는다는 뜻이므로 기존 사진으로 대체하지 않는다.
-  const value =
-    "kakaoProfileImageUrl" in profile
-      ? profile.kakaoProfileImageUrl
-      : profile.profileImage;
-  const url = providerUrl(value, kakaoHost);
+export function socialPhotoUrl(profile: Profile, provider: SocialProvider) {
+  const key =
+    provider === "kakao" ? "kakaoProfileImageUrl" : "googleProfileImageUrl";
+  // 기존 응답에서 자동 저장 사진을 지운 뒤 재조회하면 앞서 확보한 미리보기를 유지한다.
+  if (!(key in profile) && !profile.profileImage) return undefined;
+  // 본인 전용 주소가 명시적으로 비어 있으면 공개 사진으로 대체하지 않는다.
+  const url = providerUrl(
+    key in profile ? profile[key] : profile.profileImage,
+    provider
+  );
   if (!url) return null;
-  // 기존 응답에는 기본 사진 여부가 없어 식별 가능한 기본 경로만 제외한다.
+  // 기존 응답에는 기본 사진 여부가 없어 식별 가능한 카카오 기본 경로만 제외한다.
   const defaultPath = /\/account_images\/default_profile[._/]/i;
   if (
-    defaultPath.test(url.pathname) ||
-    defaultPath.test(url.searchParams.get("fname") ?? "")
+    provider === "kakao" &&
+    (defaultPath.test(url.pathname) ||
+      defaultPath.test(url.searchParams.get("fname") ?? ""))
   )
     return null;
   return url.href;
@@ -66,8 +71,8 @@ function previewUri(file: Blob) {
   });
 }
 
-// 미리 본 파일 자체를 업로드한다. 카카오에는 앱 세션 정보를 보내지 않는다.
-export async function loadKakaoPhoto(
+// 미리 본 파일 자체를 업로드한다. 사진 제공자에게 앱 세션 정보를 보내지 않는다.
+export async function loadSocialPhoto(
   url: string,
   signal: AbortSignal
 ): Promise<ProfileImage> {
@@ -86,7 +91,7 @@ export async function loadKakaoPhoto(
     !mimeType ||
     Number(response.headers.get("content-length")) > MAX_PROFILE_IMAGE_BYTES
   )
-    throw new Error("카카오 사진을 불러오지 못했어요.");
+    throw new Error("사진을 불러오지 못했어요.");
   const file = await response.blob();
   const validation = validateProfileImage({
     uri: url,

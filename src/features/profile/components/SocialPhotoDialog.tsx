@@ -3,17 +3,23 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { colors } from "@/styles/theme";
-import { loadKakaoPhoto } from "../services/kakaoProfileImage";
+import { loadSocialPhoto } from "../services/socialProfileImage";
 import type { ProfileImage } from "../utils/profileInput";
-import { styles } from "./KakaoPhotoDialog.styles";
+import { styles } from "./SocialPhotoDialog.styles";
 
 type Props = {
+  providerName: string;
   url: string;
   onClose: () => void;
   onSelect: (image: ProfileImage) => void;
 };
 
-export function KakaoPhotoDialog({ url, onClose, onSelect }: Props) {
+export function SocialPhotoDialog({
+  providerName,
+  url,
+  onClose,
+  onSelect,
+}: Props) {
   const [photo, setPhoto] = useState<ProfileImage | null>(null);
   const [displayed, setDisplayed] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -23,7 +29,7 @@ export function KakaoPhotoDialog({ url, onClose, onSelect }: Props) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     let active = true;
-    void loadKakaoPhoto(url, controller.signal)
+    void loadSocialPhoto(url, controller.signal)
       .then((image) => {
         if (active) setPhoto(image);
       })
@@ -50,7 +56,11 @@ export function KakaoPhotoDialog({ url, onClose, onSelect }: Props) {
   return (
     <ConfirmDialog
       visible
-      title={failed ? "사진을 불러오지 못했어요." : "카카오 사진을 사용할까요?"}
+      title={
+        failed
+          ? "사진을 불러오지 못했어요."
+          : `${providerName} 사진을 사용할까요?`
+      }
       description={failed ? "" : "다른 사용자에게도 이 사진이 보여요."}
       cancelLabel="취소"
       dismissLabel="취소"
@@ -69,7 +79,7 @@ export function KakaoPhotoDialog({ url, onClose, onSelect }: Props) {
               style={styles.image}
               contentFit="cover"
               cachePolicy="none"
-              accessibilityLabel="카카오 프로필 사진 미리보기"
+              accessibilityLabel={`${providerName} 프로필 사진 미리보기`}
               accessible
               onDisplay={() => setDisplayed(true)}
               onError={() => setFailed(true)}
