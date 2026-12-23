@@ -623,3 +623,39 @@ test("account deletion clears saved tokens once and exposes completion only afte
     busy: false,
   });
 });
+
+test("transport prefers named error codes and preserves legacy fallbacks", async () => {
+  for (const [errorCode, message, expected] of [
+    ["POKE_ALREADY_SENT_TODAY", "409-1 - detail", "POKE_ALREADY_SENT_TODAY"],
+    ["BLOCKED_MEMBER", "403-1 - detail", "BLOCKED_MEMBER"],
+    [" ", "400-1 - detail", "400-1"],
+    [null, "detail", "400-2"],
+  ]) {
+    const request = createApiClient(
+      () => "https://example.test",
+      async () =>
+        new Response(
+          JSON.stringify({ errorCode, resultCode: "400-2", message }),
+          { status: Number(message.slice(0, 3)) || 400 }
+        )
+    );
+    await assert.rejects(
+      request("/api/example"),
+      (error) =>
+        error instanceof ApiError &&
+        error.code === expected &&
+        !error.message.includes("detail")
+    );
+  }
+});
+
+test("the poke endpoint accepts a bodyless 201", async () => {
+  const request = createApiClient(
+    () => "https://example.test",
+    async () => new Response(null, { status: 201 })
+  );
+  assert.equal(
+    await request("/api/pokes/2", { method: "POST", ignoreResponseBody: true }),
+    undefined
+  );
+});

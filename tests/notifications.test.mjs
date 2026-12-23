@@ -28,6 +28,11 @@ async function environment() {
     ),
     "react/jsx-runtime": import.meta.resolve("react/jsx-runtime"),
     "@/styles/theme": theme,
+    "@/features/notifications/utils/notificationAvatar": url(
+      compile(
+        await readSource("features/notifications/utils/notificationAvatar.ts")
+      )
+    ),
     "@/features/notifications/utils/notificationPresentation": url(
       compile(
         await readSource(
@@ -165,6 +170,7 @@ test("notification lists exclude hidden entries but preserve other types and ord
     { ...reminder, id: 3, type: "TAG_REQUEST" },
     { ...reminder, id: 4, type: "LIKE", isRead: true },
     { ...reminder, id: 5, type: "FUTURE_EVENT" },
+    { ...reminder, id: 6, type: "FRIEND_REJECTED" },
   ];
   const items = await loadNotifications(request, null, signal);
   assert.deepEqual(
@@ -460,7 +466,7 @@ test("list exposes four filters, the empty state and wrapping row text", async (
   const item = {
     id: 1,
     category: null,
-    kind: "writing",
+    type: "QUOTE_REMINDER",
     createdAt: Date.now(),
     isRead: false,
     message: "아주 긴 알림 문장입니다. ".repeat(10),
@@ -470,7 +476,7 @@ test("list exposes four filters, the empty state and wrapping row text", async (
     (node) => node.props.children === item.message
   );
   assert.equal(message.props.numberOfLines, undefined);
-  assert.equal(message.props.style.fontSize, 14);
+  assert.equal(message.props.style[0].fontSize, 14);
   assert.match(row.props.accessibilityLabel, /읽지 않은 알림/);
 });
 test("relative timestamps cover boundaries, future timestamps and invalid values", async () => {
@@ -601,7 +607,7 @@ test("tag requests open the editor but writing alerts open home once a quote exi
   ]);
 });
 
-test("friend acceptance opens the list while requests, invitations and rejections keep the add screen", async () => {
+test("friend acceptance opens the list while requests, invitations and invite cancellations keep the add screen", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -610,7 +616,6 @@ test("friend acceptance opens the list while requests, invitations and rejection
   const types = [
     "FRIEND_REQUEST",
     "FRIEND_ACCEPTED",
-    "FRIEND_REJECTED",
     "GROUP_INVITE",
     "GROUP_REJECT",
   ];
@@ -634,7 +639,6 @@ test("friend acceptance opens the list while requests, invitations and rejection
     ["push", "/friend-group"],
     ["push", "/friend-group/add"],
     ["push", "/friend-group/add"],
-    ["push", "/friend-group/add"],
   ]);
   assert.deepEqual(calls, ["/api/notifications"]);
 });
@@ -647,6 +651,7 @@ test("group activity opens the correct group and only join requests select its r
   const { h, render } = harness(useNotifications);
   const types = [
     "GROUP_JOIN_REQUEST",
+    "GROUP_JOIN",
     "GROUP_ACCEPT",
     "GROUP_MOTTO",
     "GROUP_LEAVE",
@@ -668,6 +673,7 @@ test("group activity opens the correct group and only join requests select its r
   const pathname = "/friend-group/detail";
   assert.deepEqual(h.routes, [
     ["push", { pathname, params: { id: "7", tab: "join-requests" } }],
+    ["push", { pathname, params: { id: "7" } }],
     ["push", { pathname, params: { id: "7" } }],
     ["push", { pathname, params: { id: "7" } }],
     ["push", { pathname, params: { id: "7" } }],
@@ -874,4 +880,132 @@ test("Android keeps the existing notification channel ID and uses the app displa
   ]);
   stop?.();
   delete globalThis.__testChannels;
+});
+
+test("notification photos respect the meaning of each target ID and never identify senders by nickname alone", async () => {
+  const { load } = await environment();
+  const {
+    module: { createNotificationAvatar },
+  } = await load("features/notifications/utils/notificationAvatar.ts");
+  const photo = createNotificationAvatar([
+    { id: 1, nickname: "한별", profileImage: "a.jpg" },
+    { id: 2, nickname: "누리", profileImage: "b.jpg" },
+    { id: 3, nickname: "한별", profileImage: null },
+  ]);
+  for (const type of ["POKE", "FRIEND_ACCEPTED"]) {
+    assert.equal(photo({ type, targetId: 1, senderName: "한별" }), "a.jpg");
+  }
+  for (const type of ["TAG", "TAG_REQUEST", "TAG_ACCEPTED", "GROUP_INVITE"]) {
+    assert.equal(photo({ type, targetId: 1, senderName: "누리" }), undefined);
+    assert.equal(photo({ type, targetId: 2, senderName: "한별" }), undefined);
+  }
+  assert.equal(
+    photo({ type: "FRIEND_REQUEST", targetId: 9, senderName: "누리" }),
+    undefined
+  );
+  for (const type of ["GROUP_MOTTO", "GROUP_JOIN_REQUEST", "GROUP_JOIN"]) {
+    assert.equal(photo({ type, targetId: 2, senderName: "누리" }), undefined);
+  }
+});
+
+test("G and Q use navy until read, while a failed photo falls back to the proper letter", async () => {
+  const { load } = await environment();
+  const {
+    module: { NotificationRow },
+  } = await load("features/notifications/components/NotificationRow.tsx");
+  const { colors } = await import(theme);
+  for (const [type, letter] of [
+    ["FRIEND_REQUEST", "Q"],
+    ["TAG", "Q"],
+    ["QUOTE_REMINDER", "Q"],
+    ["GROUP_INVITE", "G"],
+    ["GROUP_JOIN_REQUEST", "G"],
+    ["GROUP_JOIN", "G"],
+    ["GROUP_ACCEPT", "G"],
+    ["GROUP_MOTTO", "G"],
+    ["GROUP_REJECT", "G"],
+    ["GROUP_LEAVE", "G"],
+  ]) {
+    for (const isRead of [false, true]) {
+      const item = { ...reminder, type, isRead, createdAt: Date.now() };
+      const { render } = harness(NotificationRow, { item });
+      const row = render();
+      const icon = row.props.children[0];
+      assert.equal(text(icon), letter);
+      assert.equal(
+        Object.assign({}, ...icon.props.style).backgroundColor,
+        isRead ? colors.white : colors.primary
+      );
+      assert.equal(
+        Object.assign({}, ...icon.props.children.props.style).color,
+        isRead ? colors["grey-400"] : colors.white
+      );
+    }
+  }
+  const props = {
+    item: {
+      ...reminder,
+      type: "GROUP_INVITE",
+      createdAt: Date.now(),
+      isRead: true,
+    },
+    photo: "a.jpg",
+    refreshCount: 0,
+  };
+  const { render } = harness(NotificationRow, props);
+  const image = render().props.children[0];
+  assert.equal(image.props.source.uri, "a.jpg");
+  image.props.onError();
+  assert.equal(text(render().props.children[0]), "G");
+  props.refreshCount++;
+  const retry = render().props.children[0];
+  assert.equal(retry.props.source.uri, "a.jpg");
+  retry.props.onError();
+  assert.equal(text(render().props.children[0]), "G");
+  props.photo = "b.jpg";
+  assert.equal(render().props.children[0].props.source.uri, "b.jpg");
+});
+
+test("a single friends lookup supplies photos without blocking or failing the notification list", async () => {
+  const { load } = await environment();
+  const {
+    module: { NotificationsScreen },
+  } = await load("features/notifications/screens/NotificationsScreen.tsx");
+  const { h, render } = harness(NotificationsScreen);
+  let finish;
+  let calls = 0;
+  h.request = async (path) => {
+    if (path === "/api/settings/friends-list") {
+      calls++;
+      if (calls > 1) throw new Error("offline");
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    }
+    return [
+      { ...reminder, type: "GROUP_INVITE", targetId: 27, senderName: "초대자" },
+      { ...reminder, type: "POKE", targetId: 2, id: 2 },
+    ];
+  };
+  const list = () => nodes(render()).find((n) => n.type === "FlatList");
+  const photos = () => {
+    const current = list();
+    return current.props.data.map(
+      (item, index) => current.props.renderItem({ item, index }).props.photo
+    );
+  };
+  render();
+  await settle();
+  assert.deepEqual(photos(), [undefined, undefined]);
+  finish([{ id: 2, nickname: "초대자", profileImage: "photo.jpg" }]);
+  await settle();
+  assert.deepEqual(photos(), [undefined, "photo.jpg"]);
+  assert.equal(calls, 1);
+  h.focused = false;
+  render();
+  h.focused = true;
+  render();
+  await settle();
+  assert.deepEqual(photos(), [undefined, undefined]);
+  assert.equal(calls, 2);
 });

@@ -4,7 +4,7 @@ import { session } from "@/features/auth/services/session";
 import { ApiError } from "@/api/createApiClient";
 import type { FeedItem, MyQuote } from "../types/homeTypes";
 import { AppState, BackHandler } from "react-native";
-import { localDateKey } from "../services/createHomeResource";
+import { kstDateKey, untilKstMidnight } from "../services/createHomeResource";
 import { usePokes } from "./usePokes";
 import { createDatedHomeResource, homeResource } from "../stores/homeResource";
 import { useHomeData } from "../stores/useHomeData";
@@ -22,7 +22,7 @@ export function useHomeFeed(feedDate?: string) {
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [actionToast, setActionToast] = useState("");
-  const getPokeAction = usePokes(state, setActionToast);
+  const getPokeAction = usePokes(state, setActionToast, resource.refresh);
   const [tagTarget, setTagTarget] = useState<FeedItem | null>(null);
   const [tagPending, setTagPending] = useState(false);
   const tagSaving = useRef(false);
@@ -31,19 +31,17 @@ export function useHomeFeed(feedDate?: string) {
   useFocusEffect(
     useCallback(() => {
       void resource.load();
-      let today = localDateKey();
+      let today = kstDateKey();
       let timer: ReturnType<typeof setTimeout>;
       function checkDate() {
         clearTimeout(timer);
         const now = new Date();
-        const next = localDateKey(now);
+        const next = kstDateKey(now);
         if (next !== today) {
           today = next;
           void resource.load();
         }
-        const midnight = new Date(now);
-        midnight.setHours(24, 0, 0, 0);
-        timer = setTimeout(checkDate, midnight.getTime() - now.getTime());
+        timer = setTimeout(checkDate, untilKstMidnight(now));
       }
       checkDate();
       const subscription = AppState.addEventListener("change", (next) => {

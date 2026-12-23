@@ -92,9 +92,12 @@ export function useNotificationSettings() {
         method: "PUT",
         signal,
         body: {
-          ...next,
-          // 서버의 필수 항목이므로 전체 알림을 켜도 비활성 상태로 보낸다.
-          likeEnabled: false,
+          groupEnabled: next.groupEnabled,
+          friendEnabled: next.friendEnabled,
+          tagEnabled: next.tagEnabled,
+          pokeEnabled: next.pokeEnabled,
+          quoteReminderEnabled: next.quoteReminderEnabled,
+          marketingEnabled: next.marketingEnabled,
           quoteReminderTime: next.quoteReminderTime ?? undefined,
         },
       });

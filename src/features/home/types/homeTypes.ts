@@ -14,6 +14,7 @@ export type FeedItem = {
   isBookmarked?: boolean;
   tagStatus?: TagRequestStatus | "TAGGED" | "LOADING" | "ERROR";
   canPoke?: boolean;
+  pokedToday?: boolean;
 };
 export type FeedGroup = { id: number; name: string };
 export type MyQuote = {

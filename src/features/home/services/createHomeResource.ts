@@ -37,6 +37,7 @@ type QuoteList = {
   }[];
   unwrittenMembers: {
     memberId: number;
+    pokedToday?: boolean;
     nickname: string;
     profileImage?: string | null;
   }[];
@@ -62,9 +63,14 @@ export type HomeSnapshot = {
   groupId: number | null;
   date: string;
 };
-// 기기의 현지 날짜를 서버 날짜 조회에 쓰는 연-월-일 형식으로 만든다.
-export function localDateKey(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+// 피드 조회와 콕 제한은 기기 시간대와 무관하게 한국 자정에 갱신한다.
+const KST_OFFSET = 9 * 60 * 60 * 1000;
+export function kstDateKey(date = new Date()) {
+  return new Date(date.getTime() + KST_OFFSET).toISOString().slice(0, 10);
+}
+export function untilKstMidnight(date: Date) {
+  const day = 24 * 60 * 60 * 1000;
+  return day - ((date.getTime() + KST_OFFSET) % day);
 }
 function parseProfile(value: MyProfile): MyProfile {
   if (
@@ -163,6 +169,8 @@ export function mapQuoteList(
       .map((m) => ({
         id: m.memberId,
         memberId: m.memberId,
+        pokedToday:
+          typeof m.pokedToday === "boolean" ? m.pokedToday : undefined,
         nickname: m.nickname,
         profileImage: m.profileImage ?? undefined,
         content: null,
@@ -177,7 +185,7 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     status: "idle",
     data: null,
     groupId: null,
-    date: fixedDate ?? localDateKey(),
+    date: fixedDate ?? kstDateKey(),
   };
   let sequence = 0;
   let controller: AbortController | null = null;
@@ -192,7 +200,7 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     if (!data || signal.aborted) return;
     if (
       groupId !== null &&
-      date === localDateKey() &&
+      date === kstDateKey() &&
       data.items.some((item) => item.memberId && item.canPoke === undefined)
     ) {
       void loadGroupFriends(request, signal).then((friends) => {
@@ -203,7 +211,11 @@ export function createHomeResource(request: Request, fixedDate?: string) {
         }
         const items = snapshot.data.items.map((item) =>
           item.memberId
-            ? { ...item, canPoke: friends.has(item.memberId) }
+            ? {
+                ...item,
+                canPoke:
+                  item.pokedToday !== undefined && friends.has(item.memberId),
+              }
             : item
         );
         emit({ ...snapshot, data: { ...snapshot.data, items } });
@@ -221,7 +233,7 @@ export function createHomeResource(request: Request, fixedDate?: string) {
     controller?.abort();
     const active = new AbortController();
     controller = active;
-    const date = fixedDate ?? localDateKey();
+    const date = fixedDate ?? kstDateKey();
     // 같은 날짜를 당겨 새로고침할 때는 기존 목록을 화면에 남긴다.
     const retainFeed =
       refreshing && snapshot.status === "success" && snapshot.date === date;
@@ -288,9 +300,10 @@ export function createHomeResource(request: Request, fixedDate?: string) {
                 [],
             }
           : feed.myQuote;
-      if (groupId === null && date === localDateKey()) {
+      if (groupId === null && date === kstDateKey()) {
         for (const item of feed.items)
-          if (item.memberId !== undefined) item.canPoke = true;
+          if (item.memberId !== undefined)
+            item.canPoke = item.pokedToday !== undefined;
       }
       const data = {
         profile: currentProfile,
@@ -327,7 +340,7 @@ export function createHomeResource(request: Request, fixedDate?: string) {
       status: "idle",
       data: null,
       groupId: null,
-      date: fixedDate ?? localDateKey(),
+      date: fixedDate ?? kstDateKey(),
     });
   }
   return {

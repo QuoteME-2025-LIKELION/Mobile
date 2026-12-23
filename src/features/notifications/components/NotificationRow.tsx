@@ -1,5 +1,8 @@
+import { Image } from "expo-image";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { AppText } from "@/components/AppText";
+import { notificationLetter } from "../utils/notificationAvatar";
 import type { NotificationItem } from "../constants/notificationTypes";
 import {
   getNotificationCategory,
@@ -8,14 +11,23 @@ import {
 import { styles } from "./NotificationRow.styles";
 export function NotificationRow({
   item,
+  photo,
+  refreshCount,
   onPress,
   last = false,
 }: {
   item: NotificationItem;
+  photo?: string;
+  refreshCount: number;
   onPress: () => void;
   last?: boolean;
 }) {
-  const groupIcon = item.category === "GROUP" || item.category === "TAG";
+  const [failedPhoto, setFailedPhoto] = useState<{
+    uri: string;
+    refreshCount: number;
+  }>();
+  const photoFailed =
+    failedPhoto?.uri === photo && failedPhoto?.refreshCount === refreshCount;
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,26 +35,33 @@ export function NotificationRow({
       onPress={onPress}
       style={[styles.row, last && styles.last]}
     >
-      <View
-        accessible={false}
-        style={[styles.icon, groupIcon && !item.isRead && styles.unreadGroup]}
-      >
-        <AppText
-          style={[
-            styles.iconText,
-            item.isRead && styles.readIcon,
-            groupIcon && !item.isRead && styles.lightIcon,
-          ]}
+      {photo && !photoFailed ? (
+        <Image
+          accessible={false}
+          source={{ uri: photo }}
+          recyclingKey={photo}
+          contentFit="cover"
+          style={styles.icon}
+          onError={() => setFailedPhoto({ uri: photo, refreshCount })}
+        />
+      ) : (
+        <View
+          accessible={false}
+          style={[styles.icon, !item.isRead && styles.unreadIcon]}
         >
-          {groupIcon ? "G" : "Q"}
-        </AppText>
-      </View>
+          <AppText style={[styles.iconText, item.isRead && styles.readIcon]}>
+            {notificationLetter(item.type)}
+          </AppText>
+        </View>
+      )}
       <View style={styles.body}>
         <View style={styles.textBox}>
           <AppText style={styles.category}>
             {getNotificationCategory(item)}
           </AppText>
-          <AppText style={styles.message}>{item.message}</AppText>
+          <AppText style={[styles.message, item.isRead && styles.readMessage]}>
+            {item.message}
+          </AppText>
         </View>
         <AppText style={styles.time}>
           {formatNotificationTime(item.createdAt)}

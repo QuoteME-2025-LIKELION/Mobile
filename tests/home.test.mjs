@@ -89,11 +89,6 @@ const replacements = {
   "@/features/home/services/feedActions": url(
     compile(await read("features/home/services/feedActions.ts"))
   ),
-  "expo-secure-store": url(`
-    const saved=new Map();
-    export const getItemAsync=async key=>saved.get(key)??null;
-    export const setItemAsync=async (key,data)=>{saved.set(key,data);};
-  `),
   "@/features/home/stores/homeResource": url(
     "export const homeResource={load:id=>globalThis.__home.loads.push(id),refresh:()=>globalThis.__home.loads.push('refresh')};export const createDatedHomeResource=()=>({...homeResource,reset:()=>{}});"
   ),
@@ -476,7 +471,7 @@ function feedAction(render, index = 0) {
   return action?.type(action.props);
 }
 
-function useFeedItems(t, rows, date = home.module.localDateKey()) {
+function useFeedItems(t, rows, date = home.module.kstDateKey()) {
   globalThis.__homeSnapshot = {
     ...snapshot,
     date,
@@ -569,6 +564,7 @@ test("a repeated poke only shows a toast, including after reopening the feed", a
   state.request = async (path, opts) => sent.push([path, opts]);
   await checkRepeat(render);
   history.module.dailyPokes.reset();
+  globalThis.__homeSnapshot.data.items[0].pokedToday = true;
   const again = harness(HomeScreen);
   again.state.request = state.request;
   feedAction(again.render);
@@ -608,7 +604,7 @@ test("a failed poke can be retried and another account does not inherit the prev
 });
 
 test("a focused home reloads at midnight and checks the date when returning from background", (t) => {
-  const now = new Date(2026, 11, 20, 23, 59, 59, 0).getTime();
+  const now = Date.parse("2026-12-20T23:59:59+09:00");
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
   const { render, state } = useFeedItems(t, []);
   render();
@@ -710,11 +706,11 @@ test("tag menu switches between add and edit and omits the redundant action insi
   }
 });
 
-test("the stored poke history is per friend and day, even if two sends finish out of order", async (t) => {
+test("successful sends are shared in memory per friend and day, even if two sends finish out of order", async (t) => {
   const pokes = history.module.dailyPokes;
   t.after(() => pokes.reset());
   const day = "2026-12-20";
-  await pokes.load(81, day);
+  pokes.startDay(81, day);
   let finish;
   const first = pokes.send(
     81,
@@ -727,27 +723,26 @@ test("the stored poke history is per friend and day, even if two sends finish ou
   );
   assert.equal(
     await pokes.send(81, day, 8, async () => assert.fail("duplicate")),
-    false
+    undefined
   );
-  assert.equal(await pokes.send(81, day, 9, async () => {}), true);
+  assert.equal(await pokes.send(81, day, 9, async () => {}), "sent");
   finish();
-  assert.equal(await first, true);
-  pokes.reset();
-  await pokes.load(81, day);
+  assert.equal(await first, "sent");
+  pokes.startDay(81, day);
   assert.deepEqual([...pokes.getSnapshot().sent].sort(), [8, 9]);
-  await pokes.load(81, "2026-12-21");
+  pokes.startDay(81, "2026-12-21");
   assert.deepEqual(pokes.getSnapshot().sent, []);
   assert.equal(
     await pokes.send(81, day, 8, async () => assert.fail("yesterday")),
-    false
+    undefined
   );
-  assert.equal(await pokes.send(81, "2026-12-21", 8, async () => {}), true);
+  assert.equal(await pokes.send(81, "2026-12-21", 8, async () => {}), "sent");
 });
 
 test("yesterday's action cannot send after midnight even if the tap was already queued", async (t) => {
   t.mock.timers.enable({
     apis: ["Date"],
-    now: new Date(2026, 11, 20, 23, 59, 59).getTime(),
+    now: Date.parse("2026-12-20T23:59:59+09:00"),
   });
   const { render, state } = useFeedItems(t, [
     { ...items[1], memberId: 92, canPoke: true },
@@ -770,7 +765,7 @@ test("an in-flight poke cannot mark another account's friend as poked", async (t
   const pokes = history.module.dailyPokes;
   t.after(() => pokes.reset());
   const day = "2026-12-20";
-  await pokes.load(90, day);
+  pokes.startDay(90, day);
   let finish;
   const pending = pokes.send(
     90,
@@ -782,11 +777,11 @@ test("an in-flight poke cannot mark another account's friend as poked", async (t
       })
   );
   pokes.reset();
-  await pokes.load(91, day);
+  pokes.startDay(91, day);
   finish();
-  assert.equal(await pending, false);
+  assert.equal(await pending, undefined);
   assert.deepEqual(pokes.getSnapshot().sent, []);
-  assert.equal(await pokes.send(91, day, 7, async () => {}), true);
+  assert.equal(await pokes.send(91, day, 7, async () => {}), "sent");
 });
 
 test("a changed tag status is checked again at confirmation and duplicate responses refresh the card", async (t) => {
@@ -813,4 +808,71 @@ test("a changed tag status is checked again at confirmation and duplicate respon
     all(render()).find((node) => node.type === "ToastMessage").props.message,
     "이미 태그를 요청했습니다."
   );
+});
+
+test("a duplicate from another device updates the button without a second POST", async (t) => {
+  const { render, state } = useFeedItems(t, [
+    { ...items[1], canPoke: true, pokedToday: false },
+  ]);
+  let calls = 0;
+  state.request = async () => {
+    calls++;
+    throw new ApiError(409, "POKE_ALREADY_SENT_TODAY");
+  };
+  render();
+  await feedAction(render).props.onPress();
+  assert.equal(text(feedAction(render)), "콕 찔렀어요");
+  assert.equal(
+    all(render()).find((n) => n.type === "ToastMessage").props.message,
+    "오늘은 이미 콕 찔렀어요."
+  );
+  await feedAction(render).props.onPress();
+  assert.equal(calls, 1);
+});
+
+test("a stale unwritten card refreshes on a named refusal without marking it sent", async (t) => {
+  const { render, state } = useFeedItems(t, [
+    { ...items[1], canPoke: true, pokedToday: false },
+  ]);
+  render();
+  for (const [status, code, message] of [
+    [409, "RECEIVER_ALREADY_WROTE", "상대가 오늘 명언을 이미 작성했어요."],
+    [403, "BLOCKED_MEMBER", "차단을 해제한 뒤 콕을 보낼 수 있어요."],
+    [404, "MEMBER_NOT_FOUND", "회원을 찾을 수 없어요."],
+    [403, "NOT_FRIEND", "친구에게만 콕을 보낼 수 있어요."],
+    [400, "SELF_POKE", "자신에게는 콕을 보낼 수 없어요."],
+  ]) {
+    state.request = async () => {
+      throw new ApiError(status, code);
+    };
+    await feedAction(render).props.onPress();
+    assert.equal(text(feedAction(render)), "콕 찌르기");
+    assert.equal(state.loads.pop(), "refresh");
+    assert.equal(
+      all(render()).find((n) => n.type === "ToastMessage").props.message,
+      message
+    );
+  }
+});
+
+test("a session reset fences off the same account's old poke", async (t) => {
+  const pokes = history.module.dailyPokes;
+  t.after(() => pokes.reset());
+  const day = "2026-12-23";
+  pokes.startDay(1, day);
+  let finish;
+  const pending = pokes.send(
+    1,
+    day,
+    2,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  pokes.reset();
+  pokes.startDay(1, day);
+  finish();
+  assert.equal(await pending, undefined);
+  assert.deepEqual(pokes.getSnapshot().sent, []);
 });

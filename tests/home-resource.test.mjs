@@ -15,7 +15,7 @@ const compile = async (file) =>
 const api = await compile("features/notifications/services/notificationApi.ts");
 const actions = await compile("features/home/services/feedActions.ts");
 const source = await compile("features/home/services/createHomeResource.ts");
-const { createHomeResource, mapQuoteList, localDateKey } = await import(
+const { createHomeResource, mapQuoteList, kstDateKey } = await import(
   url(
     source
       .replace("@/features/notifications/services/notificationApi", url(api))
@@ -40,7 +40,8 @@ function fixture(overrides = {}) {
       return overrides.archives ?? [];
     }
     if (path === "/api/groups/me") return [{ id: 7, name: "실제그룹" }];
-    if (path === "/api/notifications") return overrides.notifications ?? [];
+    if (path === "/api/notifications/unread-count")
+      return overrides.badge ?? { count: 0 };
     return typeof overrides.quotes === "function"
       ? overrides.quotes(path, options)
       : (overrides.quotes ?? quotes);
@@ -62,7 +63,7 @@ test("queries actual profile/groups/quotes/count and preserves true empty result
   assert.equal(resource.getSnapshot().data.profile.introduction, "");
   assert.equal(calls.length, 4);
   assert.ok(
-    calls.some(([path]) => path === `/api/quotes?date=${localDateKey()}`)
+    calls.some(([path]) => path === `/api/quotes?date=${kstDateKey()}`)
   );
 });
 test("group selection re-queries the server with groupId instead of filtering a fixture", async () => {
@@ -70,7 +71,7 @@ test("group selection re-queries the server with groupId instead of filtering a 
   await resource.load(7);
   assert.ok(
     calls.some(
-      ([path]) => path === `/api/quotes?date=${localDateKey()}&groupId=7`
+      ([path]) => path === `/api/quotes?date=${kstDateKey()}&groupId=7`
     )
   );
   assert.equal(resource.getSnapshot().groupId, 7);
@@ -100,7 +101,7 @@ test("maps nullable tags/images and AI flag; keeps quote IDs separate from unwri
         },
       ],
       unwrittenMembers: [
-        { memberId: 2, nickname: "다른회원" },
+        { memberId: 2, nickname: "다른회원", pokedToday: true },
         { memberId: 1, nickname: "나" },
       ],
     },
@@ -112,6 +113,7 @@ test("maps nullable tags/images and AI flag; keeps quote IDs separate from unwri
   assert.equal(result.items[0].memberId, undefined);
   assert.equal(result.items[0].isAiGenerated, true);
   assert.equal(result.items[1].memberId, 2);
+  assert.equal(result.items[1].pokedToday, true);
   assert.equal(result.items[1].introduction, undefined);
 });
 test("old group response cannot replace a newer selection even if abort is ignored", async () => {
@@ -160,22 +162,28 @@ test("failed request or malformed data enters error; retry can recover without s
   assert.equal(resource.getSnapshot().status, "success");
   assert.throws(() => mapQuoteList({}, 1));
 });
-test("home badge counts only unread notifications visible in the list", async () => {
-  const notifications = [
-    { type: "LIKE", isRead: false },
-    { type: "FRIEND_REQUEST", isRead: true },
-  ];
-  const { resource } = fixture({ notifications });
-  await resource.load();
-  assert.equal(resource.getSnapshot().data.unreadCount, 0);
-  notifications.push({ type: "TAG_REQUEST", isRead: false });
-  await resource.load();
-  assert.equal(resource.getSnapshot().data.unreadCount, 1);
+test("home badge uses the filtered server count without fetching the full list", async () => {
+  const badge = { count: 0 };
+  const { resource, calls } = fixture({ badge });
+  for (const [count, expected] of [
+    [0, 0],
+    [2, 2],
+    [-1, null],
+    ["2", null],
+  ]) {
+    badge.count = count;
+    await resource.load();
+    assert.equal(resource.getSnapshot().data.unreadCount, expected);
+  }
+  assert.equal(
+    calls.some(([path]) => path === "/api/notifications"),
+    false
+  );
 });
 test("notification outage cannot turn a successful home response into a fake unread indicator", async () => {
   const { request } = fixture();
   const resource = createHomeResource((path, options) => {
-    if (path === "/api/notifications")
+    if (path === "/api/notifications/unread-count")
       return Promise.reject(new Error("offline"));
     return request(path, options);
   });
@@ -239,7 +247,7 @@ test("notification feed keeps its date across group selection without changing h
     .map(([path]) => path)
     .filter((path) => path.startsWith("/api/quotes?"));
   assert.deepEqual(quotePaths, [
-    `/api/quotes?date=${localDateKey()}`,
+    `/api/quotes?date=${kstDateKey()}`,
     `/api/quotes?date=${date}`,
     `/api/quotes?date=${date}&groupId=7`,
   ]);
@@ -325,9 +333,10 @@ test("today's group only allows pokes to confirmed friends; history and posted q
   const { request } = fixture({
     quotes: {
       ...quotes,
-      unwrittenMembers: [1, 2, 3].map((memberId) => ({
+      unwrittenMembers: [1, 2, 3, 4].map((memberId) => ({
         memberId,
         nickname: "동명이인",
+        ...(memberId !== 4 && { pokedToday: false }),
       })),
       otherQuotes: [
         {
@@ -343,7 +352,10 @@ test("today's group only allows pokes to confirmed friends; history and posted q
   const load = async (path, options) => {
     if (path === "/api/settings/friends-list") {
       if (++lookups > 1) throw new Error("offline");
-      return [{ id: 2, nickname: "동명이인" }];
+      return [
+        { id: 2, nickname: "동명이인" },
+        { id: 4, nickname: "상태누락" },
+      ];
     }
     return request(path, options);
   };
@@ -465,7 +477,9 @@ test("a slow group friendship check does not delay quotes or overwrite a new fil
           myTagStatus: "TAGGED",
         },
       ],
-      unwrittenMembers: [{ memberId: 2, nickname: "미작성자" }],
+      unwrittenMembers: [
+        { memberId: 2, nickname: "미작성자", pokedToday: false },
+      ],
     },
   });
   const feed = createHomeResource((path, options) =>
@@ -520,4 +534,21 @@ test("a failed refresh resumes pending tag checks on the retained cards", async 
     ["REJECTED", "ACCEPTED"]
   );
   assert.deepEqual([finished, retry], [1, 2]);
+});
+
+test("the home date changes at midnight in Korea even across year boundaries", () => {
+  assert.equal(kstDateKey(new Date("2026-12-31T14:59:59.999Z")), "2026-12-31");
+  assert.equal(kstDateKey(new Date("2026-12-31T15:00:00.000Z")), "2027-01-01");
+});
+
+test("a fresh feed reflects a poke sent from another device", async () => {
+  const friend = { memberId: 2, nickname: "친구", pokedToday: false };
+  const { resource } = fixture({
+    quotes: { ...quotes, unwrittenMembers: [friend] },
+  });
+  await resource.load();
+  assert.equal(resource.getSnapshot().data.items[0].pokedToday, false);
+  friend.pokedToday = true;
+  await resource.load(null, true);
+  assert.equal(resource.getSnapshot().data.items[0].pokedToday, true);
 });

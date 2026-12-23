@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { HomeScreen } from "@/features/home/screens/HomeScreen";
-import { localDateKey } from "@/features/home/services/createHomeResource";
+import { kstDateKey } from "@/features/home/services/createHomeResource";
 import { getNotificationFeedDate } from "@/features/notifications/utils/getNotificationFeedDate";
 
 export default function NotificationFeedRoute() {
@@ -9,7 +9,7 @@ export default function NotificationFeedRoute() {
     quoteId?: string;
   }>();
   const validDate = getNotificationFeedDate(date);
-  const feedDate = validDate ?? localDateKey();
+  const feedDate = validDate ?? kstDateKey();
   const id = Number(quoteId);
   const initialQuoteId =
     validDate && Number.isSafeInteger(id) && id > 0 ? id : undefined;
