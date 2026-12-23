@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { session } from "@/features/auth/services/session";
 import { friendGroupApi } from "@/features/friend-group/services/friendGroupApi";
-import { localDateKey } from "@/features/home/services/createHomeResource";
+import { kstDateKey } from "@/features/home/services/createHomeResource";
 import { loadOwnQuotes } from "@/features/quote-tags/services/quoteTagsApi";
 import type { NotificationItem } from "../constants/notificationTypes";
 import { getNotificationFeedDate } from "../utils/getNotificationFeedDate";
@@ -30,7 +30,7 @@ export async function openNotificationDestination(
 ) {
   if (signal.aborted) return false;
   if (item.type === "QUOTE_REMINDER" || item.type === "POKE") {
-    const date = localDateKey();
+    const date = kstDateKey();
     const quotes = await loadOwnQuotes(session.request, date, signal);
     if (signal.aborted) return false;
     const written = quotes.some(
