@@ -14,10 +14,12 @@ import { colors } from "@/styles/theme";
 import { ToastMessage } from "@/components/ToastMessage";
 import { NOTIFICATION_FILTERS } from "../constants/notificationTypes";
 import { NotificationRow } from "../components/NotificationRow";
+import { useNotificationPhotos } from "../hooks/useNotificationPhotos";
 import { useNotifications } from "../hooks/useNotifications";
 import { styles } from "./NotificationsScreen.styles";
 export function NotificationsScreen() {
   const state = useNotifications();
+  const getPhoto = useNotificationPhotos(state.refreshing);
   const { width } = useWindowDimensions();
   return (
     <SafeAreaView style={styles.screen}>
@@ -98,6 +100,8 @@ export function NotificationsScreen() {
         renderItem={({ item, index }) => (
           <NotificationRow
             item={item}
+            photo={getPhoto(item)}
+            refreshCount={state.refreshCount}
             last={index === state.notifications.length - 1}
             onPress={() => state.openItem(item)}
           />

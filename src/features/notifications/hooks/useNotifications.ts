@@ -121,6 +121,7 @@ export function useNotifications() {
   return {
     filter,
     refreshing,
+    refreshCount: refresh,
     refresh: () => {
       if (pullActive.current) return;
       pullActive.current = true;
