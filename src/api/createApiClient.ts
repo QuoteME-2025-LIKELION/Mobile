@@ -71,7 +71,7 @@ export function createApiClient(
       }
       if (!response.ok) {
         const error = data as
-          | { resultCode?: unknown; message?: unknown }
+          | { errorCode?: unknown; resultCode?: unknown; message?: unknown }
           | undefined;
         const resultCode =
           typeof error?.resultCode === "string" ? error.resultCode : undefined;
@@ -79,7 +79,12 @@ export function createApiClient(
           typeof error?.message === "string"
             ? error.message.match(/^\d{3}-\d+(?=\D|$)/)?.[0]
             : undefined;
-        throw new ApiError(response.status, messageCode ?? resultCode);
+        const errorCode =
+          typeof error?.errorCode === "string" ? error.errorCode.trim() : "";
+        throw new ApiError(
+          response.status,
+          errorCode || messageCode || resultCode
+        );
       }
       return data as T;
     } catch (error) {
