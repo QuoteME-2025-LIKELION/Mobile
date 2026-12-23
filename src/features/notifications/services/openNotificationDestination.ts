@@ -40,6 +40,7 @@ export async function openNotificationDestination(
     return true;
   }
   switch (item.type) {
+    case "GROUP_JOIN":
     case "GROUP_JOIN_REQUEST":
     case "GROUP_ACCEPT":
     case "GROUP_MOTTO":
@@ -49,7 +50,6 @@ export async function openNotificationDestination(
       router.push("/friend-group");
       return true;
     case "FRIEND_REQUEST":
-    case "FRIEND_REJECTED":
     case "GROUP_INVITE":
     case "GROUP_REJECT":
       router.push("/friend-group/add");

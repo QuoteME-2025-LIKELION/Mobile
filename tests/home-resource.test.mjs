@@ -40,7 +40,8 @@ function fixture(overrides = {}) {
       return overrides.archives ?? [];
     }
     if (path === "/api/groups/me") return [{ id: 7, name: "실제그룹" }];
-    if (path === "/api/notifications") return overrides.notifications ?? [];
+    if (path === "/api/notifications/unread-count")
+      return overrides.badge ?? { count: 0 };
     return typeof overrides.quotes === "function"
       ? overrides.quotes(path, options)
       : (overrides.quotes ?? quotes);
@@ -161,22 +162,28 @@ test("failed request or malformed data enters error; retry can recover without s
   assert.equal(resource.getSnapshot().status, "success");
   assert.throws(() => mapQuoteList({}, 1));
 });
-test("home badge counts only unread notifications visible in the list", async () => {
-  const notifications = [
-    { type: "LIKE", isRead: false },
-    { type: "FRIEND_REQUEST", isRead: true },
-  ];
-  const { resource } = fixture({ notifications });
-  await resource.load();
-  assert.equal(resource.getSnapshot().data.unreadCount, 0);
-  notifications.push({ type: "TAG_REQUEST", isRead: false });
-  await resource.load();
-  assert.equal(resource.getSnapshot().data.unreadCount, 1);
+test("home badge uses the filtered server count without fetching the full list", async () => {
+  const badge = { count: 0 };
+  const { resource, calls } = fixture({ badge });
+  for (const [count, expected] of [
+    [0, 0],
+    [2, 2],
+    [-1, null],
+    ["2", null],
+  ]) {
+    badge.count = count;
+    await resource.load();
+    assert.equal(resource.getSnapshot().data.unreadCount, expected);
+  }
+  assert.equal(
+    calls.some(([path]) => path === "/api/notifications"),
+    false
+  );
 });
 test("notification outage cannot turn a successful home response into a fake unread indicator", async () => {
   const { request } = fixture();
   const resource = createHomeResource((path, options) => {
-    if (path === "/api/notifications")
+    if (path === "/api/notifications/unread-count")
       return Promise.reject(new Error("offline"));
     return request(path, options);
   });

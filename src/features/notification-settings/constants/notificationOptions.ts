@@ -19,7 +19,7 @@ export const NOTIFICATION_ITEMS = [
     key: "friendEnabled",
     title: "친구 알림 받기",
     description:
-      "친구 요청이 오거나 수락·거절될 때, 친구가 콕 찌를 때 알림을 보내요.",
+      "친구 요청이 오거나 수락될 때, 친구가 콕 찌를 때 알림을 보내요.",
   },
   { key: "marketingEnabled", title: "마케팅 정보 수신", description: "" },
 ] as const;

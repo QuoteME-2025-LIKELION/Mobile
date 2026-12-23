@@ -19,7 +19,7 @@ type NotificationResponse = {
 };
 
 export function isHiddenNotification(type: unknown) {
-  return type === "LIKE";
+  return type === "LIKE" || type === "FRIEND_REJECTED";
 }
 
 async function loadVisibleNotifications(
@@ -35,13 +35,15 @@ async function loadVisibleNotifications(
   return items.filter(({ type }) => !isHiddenNotification(type));
 }
 
-// 서버의 미읽음 합계에는 화면에서 제외한 알림도 포함된다.
 export async function loadUnreadNotificationCount(
   request: Request,
   signal: AbortSignal
 ) {
-  const items = await loadVisibleNotifications(request, null, signal);
-  return items.filter(({ isRead }) => isRead === false).length;
+  const { count } = await request<{ count: number }>(
+    "/api/notifications/unread-count",
+    { signal }
+  );
+  return Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 
 export async function loadNotifications(

@@ -165,6 +165,7 @@ test("notification lists exclude hidden entries but preserve other types and ord
     { ...reminder, id: 3, type: "TAG_REQUEST" },
     { ...reminder, id: 4, type: "LIKE", isRead: true },
     { ...reminder, id: 5, type: "FUTURE_EVENT" },
+    { ...reminder, id: 6, type: "FRIEND_REJECTED" },
   ];
   const items = await loadNotifications(request, null, signal);
   assert.deepEqual(
@@ -601,7 +602,7 @@ test("tag requests open the editor but writing alerts open home once a quote exi
   ]);
 });
 
-test("friend acceptance opens the list while requests, invitations and rejections keep the add screen", async () => {
+test("friend acceptance opens the list while requests, invitations and invite cancellations keep the add screen", async () => {
   const { load } = await environment();
   const {
     module: { useNotifications },
@@ -610,7 +611,6 @@ test("friend acceptance opens the list while requests, invitations and rejection
   const types = [
     "FRIEND_REQUEST",
     "FRIEND_ACCEPTED",
-    "FRIEND_REJECTED",
     "GROUP_INVITE",
     "GROUP_REJECT",
   ];
@@ -634,7 +634,6 @@ test("friend acceptance opens the list while requests, invitations and rejection
     ["push", "/friend-group"],
     ["push", "/friend-group/add"],
     ["push", "/friend-group/add"],
-    ["push", "/friend-group/add"],
   ]);
   assert.deepEqual(calls, ["/api/notifications"]);
 });
@@ -647,6 +646,7 @@ test("group activity opens the correct group and only join requests select its r
   const { h, render } = harness(useNotifications);
   const types = [
     "GROUP_JOIN_REQUEST",
+    "GROUP_JOIN",
     "GROUP_ACCEPT",
     "GROUP_MOTTO",
     "GROUP_LEAVE",
@@ -668,6 +668,7 @@ test("group activity opens the correct group and only join requests select its r
   const pathname = "/friend-group/detail";
   assert.deepEqual(h.routes, [
     ["push", { pathname, params: { id: "7", tab: "join-requests" } }],
+    ["push", { pathname, params: { id: "7" } }],
     ["push", { pathname, params: { id: "7" } }],
     ["push", { pathname, params: { id: "7" } }],
     ["push", { pathname, params: { id: "7" } }],

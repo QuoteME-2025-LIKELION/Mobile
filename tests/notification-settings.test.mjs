@@ -27,7 +27,6 @@ const serverSettings = {
   tagEnabled: true,
   friendEnabled: true,
   pokeEnabled: true,
-  likeEnabled: true,
   quoteReminderEnabled: true,
   marketingEnabled: true,
   quoteReminderTime: "21:35",
@@ -69,7 +68,6 @@ test("master toggles five categories while marketing stays independent", async (
     tagEnabled: false,
     friendEnabled: false,
     pokeEnabled: false,
-    likeEnabled: false,
     quoteReminderEnabled: false,
   });
   assert.equal(calls[1].method, "PUT");
@@ -80,7 +78,6 @@ test("master toggles five categories while marketing stays independent", async (
   assert.deepEqual(calls[3].body, {
     ...serverSettings,
     marketingEnabled: false,
-    likeEnabled: false,
   });
 });
 
@@ -95,7 +92,7 @@ test("reminder cancel preserves server time and Done saves midnight", async () =
   render().updateTime({ meridiem: "오전", hour: 12, minute: 0 });
   await render().finishPicker();
   assert.equal(calls[1].body.quoteReminderTime, "00:00");
-  assert.equal(calls[1].body.likeEnabled, false);
+  assert.equal("likeEnabled" in calls[1].body, false);
   assert.equal(render().draftTime, null);
 });
 
