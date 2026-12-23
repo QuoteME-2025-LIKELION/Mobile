@@ -882,7 +882,7 @@ test("Android keeps the existing notification channel ID and uses the app displa
   delete globalThis.__testChannels;
 });
 
-test("notification photos respect the meaning of each target ID and ignore ambiguous nicknames", async () => {
+test("notification photos respect the meaning of each target ID and never identify senders by nickname alone", async () => {
   const { load } = await environment();
   const {
     module: { createNotificationAvatar },
@@ -896,7 +896,7 @@ test("notification photos respect the meaning of each target ID and ignore ambig
     assert.equal(photo({ type, targetId: 1, senderName: "한별" }), "a.jpg");
   }
   for (const type of ["TAG", "TAG_REQUEST", "TAG_ACCEPTED", "GROUP_INVITE"]) {
-    assert.equal(photo({ type, targetId: 1, senderName: "누리" }), "b.jpg");
+    assert.equal(photo({ type, targetId: 1, senderName: "누리" }), undefined);
     assert.equal(photo({ type, targetId: 2, senderName: "한별" }), undefined);
   }
   assert.equal(
@@ -999,7 +999,7 @@ test("a single friends lookup supplies photos without blocking or failing the no
   assert.deepEqual(photos(), [undefined, undefined]);
   finish([{ id: 2, nickname: "초대자", profileImage: "photo.jpg" }]);
   await settle();
-  assert.deepEqual(photos(), ["photo.jpg", "photo.jpg"]);
+  assert.deepEqual(photos(), [undefined, "photo.jpg"]);
   assert.equal(calls, 1);
   h.focused = false;
   render();

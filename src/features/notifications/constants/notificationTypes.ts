@@ -6,7 +6,6 @@ export type NotificationItem = {
   message: string;
   createdAt: number;
   isRead: boolean;
-  senderName?: string | null;
   targetId?: number | null;
   quoteDate?: string | null;
 };

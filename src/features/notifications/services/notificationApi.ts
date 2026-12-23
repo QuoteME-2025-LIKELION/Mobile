@@ -14,7 +14,6 @@ type NotificationResponse = {
   message: string;
   createDate: string;
   isRead: boolean;
-  senderName?: string | null;
   targetId?: number | null;
   quoteDate?: string | null;
 };
@@ -54,16 +53,7 @@ export async function loadNotifications(
 ): Promise<NotificationItem[]> {
   const items = await loadVisibleNotifications(request, filter, signal);
   return items.map(
-    ({
-      id,
-      type,
-      message,
-      createDate,
-      isRead,
-      senderName,
-      targetId,
-      quoteDate,
-    }) => ({
+    ({ id, type, message, createDate, isRead, targetId, quoteDate }) => ({
       id,
       type,
       category: type.startsWith("GROUP_")
@@ -76,7 +66,6 @@ export async function loadNotifications(
       message,
       createdAt: Date.parse(createDate),
       isRead,
-      senderName,
       targetId,
       quoteDate,
     })

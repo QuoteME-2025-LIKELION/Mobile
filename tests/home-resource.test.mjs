@@ -333,9 +333,10 @@ test("today's group only allows pokes to confirmed friends; history and posted q
   const { request } = fixture({
     quotes: {
       ...quotes,
-      unwrittenMembers: [1, 2, 3].map((memberId) => ({
+      unwrittenMembers: [1, 2, 3, 4].map((memberId) => ({
         memberId,
         nickname: "동명이인",
+        ...(memberId !== 4 && { pokedToday: false }),
       })),
       otherQuotes: [
         {
@@ -351,7 +352,10 @@ test("today's group only allows pokes to confirmed friends; history and posted q
   const load = async (path, options) => {
     if (path === "/api/settings/friends-list") {
       if (++lookups > 1) throw new Error("offline");
-      return [{ id: 2, nickname: "동명이인" }];
+      return [
+        { id: 2, nickname: "동명이인" },
+        { id: 4, nickname: "상태누락" },
+      ];
     }
     return request(path, options);
   };
@@ -473,7 +477,9 @@ test("a slow group friendship check does not delay quotes or overwrite a new fil
           myTagStatus: "TAGGED",
         },
       ],
-      unwrittenMembers: [{ memberId: 2, nickname: "미작성자" }],
+      unwrittenMembers: [
+        { memberId: 2, nickname: "미작성자", pokedToday: false },
+      ],
     },
   });
   const feed = createHomeResource((path, options) =>

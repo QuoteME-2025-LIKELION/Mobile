@@ -37,7 +37,7 @@ type QuoteList = {
   }[];
   unwrittenMembers: {
     memberId: number;
-    pokedToday: boolean;
+    pokedToday?: boolean;
     nickname: string;
     profileImage?: string | null;
   }[];
@@ -169,7 +169,8 @@ export function mapQuoteList(
       .map((m) => ({
         id: m.memberId,
         memberId: m.memberId,
-        pokedToday: m.pokedToday === true,
+        pokedToday:
+          typeof m.pokedToday === "boolean" ? m.pokedToday : undefined,
         nickname: m.nickname,
         profileImage: m.profileImage ?? undefined,
         content: null,
@@ -210,7 +211,11 @@ export function createHomeResource(request: Request, fixedDate?: string) {
         }
         const items = snapshot.data.items.map((item) =>
           item.memberId
-            ? { ...item, canPoke: friends.has(item.memberId) }
+            ? {
+                ...item,
+                canPoke:
+                  item.pokedToday !== undefined && friends.has(item.memberId),
+              }
             : item
         );
         emit({ ...snapshot, data: { ...snapshot.data, items } });
@@ -297,7 +302,8 @@ export function createHomeResource(request: Request, fixedDate?: string) {
           : feed.myQuote;
       if (groupId === null && date === kstDateKey()) {
         for (const item of feed.items)
-          if (item.memberId !== undefined) item.canPoke = true;
+          if (item.memberId !== undefined)
+            item.canPoke = item.pokedToday !== undefined;
       }
       const data = {
         profile: currentProfile,
